@@ -1,5 +1,6 @@
 import { Search, Heart, User as UserIcon, LogOut, Filter } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import BrandLogo from './BrandLogo';
 
 interface NavbarProps {
   onSearch: (query: string) => void;
@@ -19,11 +20,9 @@ export default function Navbar({ onSearch, onHome, onWatchlistToggle, onLoginCli
         className="flex items-center gap-3 cursor-pointer group shrink-0"
         onClick={onHome}
       >
-        <div className="w-10 h-10 bg-gradient-to-tr from-indigo-500 to-rose-500 rounded-xl flex items-center justify-center font-bold text-xl shadow-lg shadow-indigo-500/20 transition-transform group-hover:scale-105">
-          C
-        </div>
+        <BrandLogo className="w-10 h-10 rounded-xl shadow-lg shadow-indigo-500/20 transition-transform group-hover:scale-105" />
         <span className="text-xl font-semibold tracking-tight text-white/90 font-display hidden sm:block">
-          Cinéphile
+          Ciné<span className="text-brand-accent">phile</span>
         </span>
       </div>
 

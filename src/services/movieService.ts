@@ -48,4 +48,6 @@ export const movieService = {
   searchMovies: (query: string, page = 1) => tmdbRequest('/search/movie', { query, page: page.toString() }),
   getGenres: () => tmdbRequest('/genre/movie/list'),
   discoverMovies: (params: Record<string, string>) => tmdbRequest('/discover/movie', params),
+  getPersonDetails: (id: number) => tmdbRequest(`/person/${id}`),
+  getPersonMovieCredits: (id: number) => tmdbRequest(`/person/${id}/movie_credits`),
 };

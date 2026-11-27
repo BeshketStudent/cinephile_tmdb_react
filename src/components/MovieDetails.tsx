@@ -1,23 +1,45 @@
-import { useEffect, useState } from 'react';
-import { X, Star, Clock, Calendar, Bookmark, Share2, Check, Play } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { X, Star, Clock, Calendar, Bookmark, Check, Play, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Movie, MovieDetails as MovieDetailsType, Cast } from '../types';
+import { Movie, MovieDetails as MovieDetailsType, Cast, Crew } from '../types';
 import { movieService, getImageUrl } from '../services/movieService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { doc, getDoc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import HorizontalScroller from './ui/HorizontalScroller';
+
+interface PersonSummary {
+  id: number;
+  name: string;
+  profile_path?: string | null;
+}
 
 interface MovieDetailsProps {
   movie: Movie;
   onClose: () => void;
   onSelectMovie: (movie: Movie) => void;
+  onSelectPerson: (person: PersonSummary) => void;
   onAuthRequired: () => void;
+  disableEscape?: boolean;
 }
 
-export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequired }: MovieDetailsProps) {
+const KEY_CREW_JOBS = [
+  'Director',
+  'Writer',
+  'Screenplay',
+  'Story',
+  'Producer',
+  'Original Music Composer',
+  'Director of Photography',
+];
+
+export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPerson, onAuthRequired, disableEscape = false }: MovieDetailsProps) {
   const { user } = useAuth();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [details, setDetails] = useState<MovieDetailsType | null>(null);
   const [cast, setCast] = useState<Cast[]>([]);
+  const [keyCrew, setKeyCrew] = useState<Crew[]>([]);
   const [similar, setSimilar] = useState<Movie[]>([]);
   const [trailer, setTrailer] = useState<string | null>(null);
   const [showTrailer, setShowTrailer] = useState(false);
@@ -28,7 +50,23 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (disableEscape) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showTrailer) {
+          setShowTrailer(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showTrailer, onClose, disableEscape]);
+
+  useEffect(() => {
+    containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    setIsScrolled(false);
     setLoading(true);
     setTrailer(null);
     setShowTrailer(false);
@@ -40,8 +78,26 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
       movieService.getMovieVideos(movie.id)
     ]).then(([detailsData, creditsData, similarData, videosData]) => {
       setDetails(detailsData);
-      setCast(creditsData.cast.slice(0, 8));
-      setSimilar(similarData.results.slice(0, 6));
+      setCast((creditsData.cast || []).slice(0, 12));
+
+      // Extract deduplicated key crew (Director, Writers, Producers, Composer, Cinematographer)
+      const crewMap = new Map<number, Crew>();
+      (creditsData.crew || [])
+        .filter((member: Crew) => KEY_CREW_JOBS.includes(member.job))
+        .sort((a: Crew, b: Crew) => KEY_CREW_JOBS.indexOf(a.job) - KEY_CREW_JOBS.indexOf(b.job))
+        .forEach((member: Crew) => {
+          const existing = crewMap.get(member.id);
+          if (existing) {
+            if (!existing.job.includes(member.job)) {
+              existing.job = `${existing.job}, ${member.job}`;
+            }
+          } else {
+            crewMap.set(member.id, { ...member });
+          }
+        });
+      setKeyCrew(Array.from(crewMap.values()).slice(0, 6));
+
+      setSimilar((similarData.results || []).slice(0, 12));
       
       const trailerVideo = videosData.results.find(
         (v: any) => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser')
@@ -137,10 +193,12 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
 
   return (
     <motion.div
+      ref={containerRef}
+      onScroll={(e) => setIsScrolled(e.currentTarget.scrollTop > 80)}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-[#050505] overflow-y-auto"
+      className="fixed inset-0 z-[100] bg-[#050505] overflow-y-auto overflow-x-clip"
     >
       <AnimatePresence>
         {showTrailer && trailer && (
@@ -148,34 +206,103 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] bg-black/95 flex items-center justify-center p-4 md:p-12"
+            onClick={() => setShowTrailer(false)}
+            className="fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-10 cursor-pointer"
           >
-            <div className="relative w-full max-w-5xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl">
-              <button 
-                onClick={() => setShowTrailer(false)}
-                className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
-              >
-                <X className="w-6 h-6" />
-              </button>
-              <iframe
-                src={`https://www.youtube.com/embed/${trailer}?autoplay=1`}
-                title="Movie Trailer"
-                className="w-full h-full"
-                frameBorder="0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-5xl flex flex-col gap-3 cursor-default"
+            >
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-bold uppercase tracking-[0.2em] text-white/60 truncate pr-4">
+                  {movie.title} &bull; Official Trailer
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowTrailer(false)}
+                  aria-label="Close trailer"
+                  className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Close</span>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+                <iframe
+                  src={`https://www.youtube.com/embed/${trailer}?autoplay=1`}
+                  title="Movie Trailer"
+                  className="w-full h-full"
+                  frameBorder="0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Background Mesh Gradients */}
-      <div className="absolute top-[-200px] left-[-200px] w-[800px] h-[800px] mesh-indigo pointer-events-none opacity-40 z-0" />
-      <div className="absolute bottom-[-100px] right-[-100px] w-[600px] h-[600px] mesh-rose pointer-events-none opacity-30 z-0" />
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div className="absolute top-[-200px] left-[-200px] w-[800px] h-[800px] mesh-indigo opacity-40" />
+        <div className="absolute bottom-[-100px] right-[-100px] w-[600px] h-[600px] mesh-rose opacity-30" />
+      </div>
+
+      {/* Persistent Sticky Controls Bar */}
+      <header
+        className={`sticky top-0 z-40 flex items-center justify-between gap-3 px-4 sm:px-8 py-4 transition-all duration-300 ${
+          isScrolled
+            ? 'bg-[#050505]/90 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40'
+            : 'bg-gradient-to-b from-black/80 via-black/35 to-transparent'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close movie details"
+            className="p-2.5 sm:p-3 rounded-full bg-black/50 backdrop-blur-xl border border-white/15 hover:bg-white/20 text-white transition-all shrink-0 cursor-pointer"
+          >
+            <X className="w-5 h-5 sm:w-6 sm:h-6" />
+          </button>
+          <span
+            className={`text-sm sm:text-base font-bold font-display tracking-tight text-white/90 truncate transition-opacity duration-300 ${
+              isScrolled ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+          >
+            {movie.title}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {trailer && (
+            <button
+              type="button"
+              onClick={() => setShowTrailer(true)}
+              className="flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold transition-all shadow-lg shadow-indigo-500/20 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span className="hidden md:inline text-xs uppercase tracking-widest">Watch Trailer</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={toggleWatchlist}
+            disabled={actionLoading}
+            aria-label={isInWatchlist ? 'Remove from watchlist' : 'Add to watchlist'}
+            className={`p-2.5 rounded-full backdrop-blur-xl border transition-all cursor-pointer ${
+              isInWatchlist
+                ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400'
+                : 'bg-black/50 border-white/15 hover:bg-white/20 text-white'
+            }`}
+          >
+            {isInWatchlist ? <Check className="w-5 h-5" /> : <Bookmark className="w-5 h-5" />}
+          </button>
+        </div>
+      </header>
 
       {/* Background Header */}
-      <div className="relative h-[40vh] md:h-[65vh] w-full">
+      <div className="relative -mt-[74px] h-[40vh] md:h-[65vh] w-full">
         <img
           src={getImageUrl(movie.backdrop_path)}
           alt={movie.title}
@@ -183,41 +310,6 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
           referrerPolicy="no-referrer"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/40 to-transparent" />
-        
-        {/* Controls */}
-        <div className="absolute top-4 sm:top-8 left-0 right-0 flex justify-between px-4 sm:px-8 z-10">
-          <button 
-            onClick={onClose}
-            className="p-3 rounded-full bg-white/10 backdrop-blur-xl border border-white/10 hover:bg-white/20 transition-all font-bold"
-          >
-            <X className="w-5 h-5 sm:w-6 sm:h-6" />
-          </button>
-          <div className="flex gap-2 sm:gap-4">
-            {trailer && (
-              <button 
-                onClick={() => setShowTrailer(true)}
-                className="flex items-center gap-2 px-4 py-2 sm:px-6 sm:py-3 rounded-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold transition-all shadow-lg shadow-indigo-500/20"
-              >
-                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-                <span className="hidden sm:inline text-sm uppercase tracking-widest">Watch Trailer</span>
-              </button>
-            )}
-            <button 
-              onClick={toggleWatchlist}
-              disabled={actionLoading}
-              className={`p-2 sm:p-3 rounded-full backdrop-blur-xl border transition-all ${
-                isInWatchlist 
-                  ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-400' 
-                  : 'bg-white/10 border-white/10 hover:bg-white/20 text-white'
-              }`}
-            >
-              {isInWatchlist ? <Check className="w-5 h-5 sm:w-6 sm:h-6" /> : <Bookmark className="w-5 h-5 sm:w-6 sm:h-6" />}
-            </button>
-            <button className="p-2 sm:p-3 rounded-full bg-white/10 backdrop-blur-xl border border-white/10 hover:bg-white/20 transition-all">
-              <Share2 className="w-5 h-5 sm:w-6 sm:h-6" />
-            </button>
-          </div>
-        </div>
       </div>
 
       <div className="relative z-10 -mt-20 md:-mt-40 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 pb-20">
@@ -278,10 +370,22 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
               <div className="flex flex-wrap gap-4 sm:gap-8 mb-12 items-center">
                 <div className="flex flex-col gap-1 sm:gap-2">
                   <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">TMDB Average</span>
-                  <div className="flex items-center gap-2">
-                    <Star className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400 fill-indigo-400" />
-                    <span className="text-lg sm:text-xl font-bold">{movie.vote_average.toFixed(1)}</span>
-                  </div>
+                  {(() => {
+                    const avg = details?.vote_average ?? movie.vote_average;
+                    const count = details?.vote_count ?? movie.vote_count;
+                    const hasRatings = avg > 0 && count !== 0;
+                    return hasRatings ? (
+                      <div className="flex items-center gap-2">
+                        <Star className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400 fill-indigo-400" />
+                        <span className="text-lg sm:text-xl font-bold">{avg.toFixed(1)}</span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-white/40">
+                        <Star className="w-4 h-4 sm:w-5 sm:h-5 text-white/25" />
+                        <span className="text-sm sm:text-base font-medium">No ratings</span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex flex-col gap-1 sm:gap-2 border-l border-white/5 pl-4 sm:pl-8">
@@ -313,14 +417,18 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
                       <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">Runtime</span>
                       <div className="flex items-center gap-2 text-white/40 font-medium">
                         <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
-                        <span className="text-lg sm:text-xl text-white/90">{details.runtime} min</span>
+                        <span className="text-lg sm:text-xl text-white/90">
+                          {details.runtime > 0 ? `${details.runtime} min` : 'TBA'}
+                        </span>
                       </div>
                     </div>
                     <div className="flex flex-col gap-1 sm:gap-2 border-l border-white/5 pl-4 sm:pl-8">
                       <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">Release</span>
                       <div className="flex items-center gap-2 text-white/40 font-medium">
                         <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
-                        <span className="text-lg sm:text-xl text-white/90">{details.release_date.split('-')[0]}</span>
+                        <span className="text-lg sm:text-xl text-white/90">
+                          {details.release_date ? details.release_date.split('-')[0] : 'TBA'}
+                        </span>
                       </div>
                     </div>
                   </>
@@ -361,11 +469,25 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
                 </section>
 
                 <section>
-                  <h3 className="text-xs uppercase tracking-[0.3em] text-white/40 mb-6 font-bold">Starring</h3>
+                  <div className="flex items-baseline justify-between mb-6">
+                    <h3 className="text-xs uppercase tracking-[0.3em] text-white/40 font-bold">Starring</h3>
+                    <span className="text-[10px] uppercase tracking-widest text-white/30">Click a person to view filmography</span>
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
                     {cast.map((actor) => (
-                      <div key={actor.id} className="flex flex-col gap-3 group">
-                        <div className="aspect-square rounded-2xl overflow-hidden glass-card transition-transform group-hover:scale-105">
+                      <button
+                        key={actor.id}
+                        type="button"
+                        onClick={() =>
+                          onSelectPerson({
+                            id: actor.id,
+                            name: actor.name,
+                            profile_path: actor.profile_path,
+                          })
+                        }
+                        className="flex flex-col gap-3 group text-left cursor-pointer focus:outline-none"
+                      >
+                        <div className="aspect-square w-full rounded-2xl overflow-hidden glass-card transition-all duration-300 group-hover:scale-105 group-hover:border-indigo-400/50">
                           {actor.profile_path ? (
                             <img
                               src={getImageUrl(actor.profile_path, 'w185')}
@@ -374,17 +496,62 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
                               referrerPolicy="no-referrer"
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-xs text-white/20">Empty</div>
+                            <div className="w-full h-full flex items-center justify-center text-white/20">
+                              <User className="w-8 h-8 stroke-1" />
+                            </div>
                           )}
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-white/90">{actor.name}</p>
+                        <div className="w-full">
+                          <p className="text-sm font-bold text-white/90 group-hover:text-indigo-400 transition-colors truncate">
+                            {actor.name}
+                          </p>
                           <p className="text-[11px] text-white/40 truncate italic">{actor.character}</p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </section>
+
+                {keyCrew.length > 0 && (
+                  <section>
+                    <h3 className="text-xs uppercase tracking-[0.3em] text-white/40 mb-5 font-bold">Key Crew</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                      {keyCrew.map((member) => (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() =>
+                            onSelectPerson({
+                              id: member.id,
+                              name: member.name,
+                              profile_path: member.profile_path,
+                            })
+                          }
+                          className="flex items-center gap-3 p-3 rounded-2xl glass-card hover:bg-white/10 hover:border-indigo-400/40 transition-all text-left group cursor-pointer focus:outline-none"
+                        >
+                          <div className="w-11 h-11 rounded-xl overflow-hidden bg-white/5 border border-white/10 shrink-0 flex items-center justify-center">
+                            {member.profile_path ? (
+                              <img
+                                src={getImageUrl(member.profile_path, 'w185')}
+                                alt={member.name}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <User className="w-5 h-5 text-white/30" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-white/90 group-hover:text-indigo-400 transition-colors truncate">
+                              {member.name}
+                            </p>
+                            <p className="text-[11px] text-white/40 truncate">{member.job}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
               </div>
             </motion.div>
           </div>
@@ -393,7 +560,10 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
         {/* Similar Movies Section */}
         <section className="mt-20">
           <h3 className="text-2xl font-bold font-display uppercase tracking-tight mb-8">Related Recommendations</h3>
-          <div className="flex overflow-x-auto gap-4 sm:gap-6 pb-8 scroll-smooth no-scrollbar px-1">
+          <HorizontalScroller
+            ariaLabel="Related Recommendations"
+            className="gap-4 sm:gap-6 pb-8 px-1"
+          >
             {similar.map((m) => (
               <motion.div
                 key={m.id}
@@ -412,7 +582,7 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onAuthRequ
                 <p className="text-xs font-medium line-clamp-1 text-center">{m.title}</p>
               </motion.div>
             ))}
-          </div>
+          </HorizontalScroller>
         </section>
       </div>
     </motion.div>

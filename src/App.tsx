@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Movie } from './types';
 import { movieService } from './services/movieService';
@@ -6,13 +6,16 @@ import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import MovieCard from './components/MovieCard';
 import CustomDropdown from './components/ui/CustomDropdown';
-import { Film, AlertCircle, Heart } from 'lucide-react';
+import HorizontalScroller from './components/ui/HorizontalScroller';
+import BrandLogo from './components/BrandLogo';
+import { AlertCircle, Heart } from 'lucide-react';
 import { useAuth } from './contexts/AuthContext';
 import { db } from './lib/firebase';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { HeroSkeleton, MovieListSkeleton } from './components/Skeletons';
 
 const MovieDetails = lazy(() => import('./components/MovieDetails'));
+const PersonDetails = lazy(() => import('./components/PersonDetails'));
 const LoginModal = lazy(() => import('./components/LoginModal'));
 const ProfilePage = lazy(() => import('./components/ProfilePage'));
 
@@ -21,6 +24,37 @@ const TermsOfService = lazy(() => import('./components/TermsOfService'));
 const AdvancedSearch = lazy(() => import('./components/AdvancedSearch'));
 
 type ViewState = 'home' | 'watchlist' | 'profile' | 'search' | 'privacy' | 'terms';
+
+interface SelectedPerson {
+  id: number;
+  name: string;
+  profile_path?: string | null;
+}
+
+function parseQueryParams(search: string): { movieId: number | null; personId: number | null } {
+  const params = new URLSearchParams(search);
+  const movieRaw = params.get('movie');
+  const personRaw = params.get('person');
+  const movieId = movieRaw && /^\d+$/.test(movieRaw) ? Number(movieRaw) : null;
+  const personId = personRaw && /^\d+$/.test(personRaw) ? Number(personRaw) : null;
+  return { movieId, personId };
+}
+
+function buildQueryUrl(movieId: number | null, personId: number | null): string {
+  const params = new URLSearchParams(window.location.search);
+  if (movieId !== null) {
+    params.set('movie', String(movieId));
+  } else {
+    params.delete('movie');
+  }
+  if (personId !== null) {
+    params.set('person', String(personId));
+  } else {
+    params.delete('person');
+  }
+  const qs = params.toString();
+  return `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+}
 
 export default function App() {
   const { user } = useAuth();
@@ -36,11 +70,156 @@ export default function App() {
   const [loadingTopRated, setLoadingTopRated] = useState(false);
   const [searchResults, setSearchResults] = useState<Movie[] | null>(null);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
+  const [selectedPerson, setSelectedPerson] = useState<SelectedPerson | null>(null);
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
   const [currentView, setCurrentView] = useState<ViewState>('home');
   const [showLogin, setShowLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const movieCacheRef = useRef<Map<number, Movie>>(new Map());
+  const personCacheRef = useRef<Map<number, SelectedPerson>>(new Map());
+  const selectedMovieRef = useRef<Movie | null>(null);
+  const pushedCountRef = useRef(0);
+
+  useEffect(() => {
+    selectedMovieRef.current = selectedMovie;
+  }, [selectedMovie]);
+
+  const toCleanMovie = useCallback((movie: Movie): Movie => ({
+    id: movie.id,
+    title: movie.title,
+    overview: movie.overview || '',
+    poster_path: movie.poster_path || '',
+    backdrop_path: movie.backdrop_path || '',
+    release_date: movie.release_date || '',
+    vote_average: movie.vote_average || 0,
+    vote_count: movie.vote_count,
+    genre_ids: Array.isArray(movie.genre_ids) ? [...movie.genre_ids] : [],
+  }), []);
+
+  const syncFromUrl = useCallback(() => {
+    const { movieId, personId } = parseQueryParams(window.location.search);
+
+    if (movieId === null) {
+      setSelectedMovie(null);
+      pushedCountRef.current = 0;
+    } else {
+      const cachedMovie = movieCacheRef.current.get(movieId);
+      if (cachedMovie) {
+        setSelectedMovie(cachedMovie);
+      } else {
+        movieService
+          .getMovieDetails(movieId)
+          .then((data) => {
+            const clean = toCleanMovie(data);
+            movieCacheRef.current.set(clean.id, clean);
+            if (parseQueryParams(window.location.search).movieId === movieId) {
+              setSelectedMovie(clean);
+            }
+          })
+          .catch(() => {
+            if (parseQueryParams(window.location.search).movieId === movieId) {
+              setSelectedMovie(null);
+            }
+          });
+      }
+    }
+
+    if (personId === null) {
+      setSelectedPerson(null);
+    } else {
+      const cachedPerson = personCacheRef.current.get(personId);
+      if (cachedPerson) {
+        setSelectedPerson(cachedPerson);
+      } else {
+        setSelectedPerson({ id: personId, name: '' });
+      }
+    }
+  }, [toCleanMovie]);
+
+  useEffect(() => {
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, [syncFromUrl]);
+
+  const openMovie = useCallback((movie: Movie | null) => {
+    if (!movie) {
+      setSelectedPerson(null);
+      setSelectedMovie(null);
+      window.history.replaceState(null, '', buildQueryUrl(null, null));
+      pushedCountRef.current = 0;
+      return;
+    }
+
+    const clean = toCleanMovie(movie);
+    movieCacheRef.current.set(clean.id, clean);
+
+    const { movieId, personId } = parseQueryParams(window.location.search);
+    if (movieId !== clean.id || personId !== null) {
+      window.history.pushState({ movieId: clean.id, personId: null }, '', buildQueryUrl(clean.id, null));
+      pushedCountRef.current += 1;
+    }
+
+    setSelectedPerson(null);
+    setSelectedMovie(clean);
+  }, [toCleanMovie]);
+
+  const closeMovie = useCallback(() => {
+    setSelectedPerson(null);
+    setSelectedMovie(null);
+    const { movieId, personId } = parseQueryParams(window.location.search);
+    if (movieId !== null || personId !== null) {
+      if (pushedCountRef.current === 1) {
+        pushedCountRef.current = 0;
+        const beforeSearch = window.location.search;
+        window.history.back();
+        window.setTimeout(() => {
+          if (window.location.search === beforeSearch) {
+            window.history.replaceState(null, '', buildQueryUrl(null, null));
+          }
+        }, 80);
+      } else {
+        pushedCountRef.current = 0;
+        window.history.replaceState(null, '', buildQueryUrl(null, null));
+      }
+    }
+  }, []);
+
+  const openPerson = useCallback((person: SelectedPerson) => {
+    personCacheRef.current.set(person.id, person);
+    const currentMovieId = selectedMovieRef.current?.id ?? parseQueryParams(window.location.search).movieId;
+    const { personId } = parseQueryParams(window.location.search);
+    if (personId !== person.id) {
+      window.history.pushState(
+        { movieId: currentMovieId, personId: person.id },
+        '',
+        buildQueryUrl(currentMovieId, person.id)
+      );
+      pushedCountRef.current += 1;
+    }
+    setSelectedPerson(person);
+  }, []);
+
+  const closePerson = useCallback(() => {
+    setSelectedPerson(null);
+    const { movieId, personId } = parseQueryParams(window.location.search);
+    if (personId !== null) {
+      if (pushedCountRef.current > 0) {
+        pushedCountRef.current = Math.max(0, pushedCountRef.current - 1);
+        const beforeSearch = window.location.search;
+        window.history.back();
+        window.setTimeout(() => {
+          if (window.location.search === beforeSearch) {
+            window.history.replaceState(null, '', buildQueryUrl(movieId, null));
+          }
+        }, 80);
+      } else {
+        window.history.replaceState(null, '', buildQueryUrl(movieId, null));
+      }
+    }
+  }, []);
 
   // ... initData ...
   useEffect(() => {
@@ -66,13 +245,18 @@ export default function App() {
 
   // Prevent dual scrollbars when modals are open
   useEffect(() => {
-    if (selectedMovie || showLogin) {
+    if (selectedMovie || selectedPerson || showLogin) {
+      document.documentElement.style.overflow = 'hidden';
       document.body.style.overflow = 'hidden';
     } else {
-      document.body.style.overflow = 'unset';
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
     }
-    return () => { document.body.style.overflow = 'unset'; };
-  }, [selectedMovie, showLogin]);
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
+  }, [selectedMovie, selectedPerson, showLogin]);
 
   useEffect(() => {
     async function updatePopular() {
@@ -200,10 +384,12 @@ export default function App() {
   if (error) {
     // ... (Keep existing error screen)
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#050505] text-white p-6 leading-relaxed">
+      <div className="relative flex flex-col items-center justify-center min-h-screen bg-[#050505] text-white p-6 leading-relaxed overflow-hidden">
         {/* Background Mesh Gradients */}
-        <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo pointer-events-none z-0" />
-        <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose pointer-events-none z-0" />
+        <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+          <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo" />
+          <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose" />
+        </div>
 
         <div className="relative z-10 flex flex-col items-center max-w-lg w-full">
           <div className="w-20 h-20 bg-indigo-500/10 rounded-3xl flex items-center justify-center mb-8 border border-indigo-500/20 glass">
@@ -245,7 +431,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#050505] relative overflow-x-hidden">
+      <div className="min-h-screen bg-[#050505] relative overflow-x-clip">
         <Navbar 
           onSearch={() => {}} 
           onHome={() => {}} 
@@ -266,10 +452,12 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] relative overflow-x-hidden">
+    <div className="min-h-screen bg-[#050505] relative overflow-x-clip">
       {/* Background Mesh Gradients */}
-      <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo pointer-events-none z-0" />
-      <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose pointer-events-none z-0" />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
+        <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo" />
+        <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose" />
+      </div>
       
       <Navbar 
         onSearch={handleSearch} 
@@ -288,8 +476,10 @@ export default function App() {
           <div key="profile-view">
             <Suspense fallback={null}>
               <ProfilePage 
-                onSelectMovie={setSelectedMovie} 
+                watchlist={watchlist}
+                onSelectMovie={openMovie} 
                 onClose={() => setCurrentView('home')} 
+                onOpenWatchlist={() => setCurrentView('watchlist')}
               />
             </Suspense>
           </div>
@@ -299,21 +489,28 @@ export default function App() {
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="pt-32 px-6 lg:px-12 pb-20 min-h-screen"
+            className="pt-32 px-6 lg:px-12 pb-20 min-h-screen max-w-[1600px] mx-auto"
           >
-            <div className="flex items-center gap-4 mb-12">
-              <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
-                <Heart className="w-8 h-8 text-indigo-400 fill-indigo-400" />
+            <div className="flex items-center justify-between gap-4 mb-12">
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
+                  <Heart className="w-8 h-8 text-indigo-400 fill-indigo-400" />
+                </div>
+                <div>
+                  <h2 className="text-4xl font-bold font-display uppercase tracking-tighter">
+                    My <span className="text-brand-accent italic">Watchlist</span>
+                  </h2>
+                  <p className="text-white/30 text-xs font-bold uppercase tracking-widest mt-1">
+                    {watchlist.length} {watchlist.length === 1 ? 'movie' : 'movies'} saved
+                  </p>
+                </div>
               </div>
-              <h2 className="text-4xl font-bold font-display uppercase tracking-tighter">
-                My <span className="text-brand-accent italic">Watchlist</span>
-              </h2>
             </div>
 
             {watchlist.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 sm:gap-8">
                 {watchlist.map((movie) => (
-                  <MovieCard key={movie.id} movie={movie} onClick={setSelectedMovie} />
+                  <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
                 ))}
               </div>
             ) : (
@@ -322,7 +519,7 @@ export default function App() {
                 <p className="text-xl font-light">Your watchlist is currently empty.</p>
                 <button 
                   onClick={() => setCurrentView('home')}
-                  className="mt-6 text-indigo-400 hover:underline text-sm font-bold uppercase tracking-widest"
+                  className="mt-6 text-indigo-400 hover:underline text-sm font-bold uppercase tracking-widest cursor-pointer"
                 >
                   Discover Movies
                 </button>
@@ -335,7 +532,7 @@ export default function App() {
           <Suspense fallback={null} key="terms"><TermsOfService /></Suspense>
         ) : currentView === 'search' ? (
           <Suspense fallback={null} key="search">
-            <AdvancedSearch onSelectMovie={setSelectedMovie} genres={genres} />
+            <AdvancedSearch onSelectMovie={openMovie} genres={genres} />
           </Suspense>
         ) : searchResults ? (
           <motion.div
@@ -343,14 +540,14 @@ export default function App() {
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
-            className="pt-32 px-6 lg:px-12 pb-20"
+            className="pt-32 px-6 lg:px-12 pb-20 max-w-[1600px] mx-auto"
           >
             <h2 className="text-4xl font-bold font-display uppercase tracking-tighter mb-12 flex items-center gap-4">
               Search <span className="text-brand-accent italic">Results</span>
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 sm:gap-8">
               {searchResults.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} onClick={setSelectedMovie} />
+                <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
               ))}
             </div>
             {searchResults.length === 0 && (
@@ -366,20 +563,20 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            {trending[0] && <Hero movie={trending[0]} onDetails={setSelectedMovie} />}
+            {trending[0] && <Hero movie={trending[0]} onDetails={openMovie} />}
 
             <div className="relative z-10 px-6 lg:px-12 py-20 lg:-mt-20 space-y-28">
               <Section 
                 title="Trending" 
                 subtitle="Now" 
                 movies={trending.slice(1)} 
-                onSelect={setSelectedMovie} 
+                onSelect={openMovie} 
               />
               <Section 
                 title="Popular" 
                 subtitle="Selection" 
                 movies={popular} 
-                onSelect={setSelectedMovie} 
+                onSelect={openMovie} 
                 genres={genres}
                 selectedGenre={popularGenre}
                 onGenreChange={setPopularGenre}
@@ -390,7 +587,7 @@ export default function App() {
                 title="Critically" 
                 subtitle="Acclaimed" 
                 movies={topRated} 
-                onSelect={setSelectedMovie} 
+                onSelect={openMovie} 
                 genres={genres}
                 selectedGenre={topRatedGenre}
                 onGenreChange={setTopRatedGenre}
@@ -407,9 +604,25 @@ export default function App() {
           <Suspense fallback={null}>
             <MovieDetails
               movie={selectedMovie}
-              onClose={() => setSelectedMovie(null)}
-              onSelectMovie={setSelectedMovie}
+              onClose={closeMovie}
+              onSelectMovie={openMovie}
+              onSelectPerson={openPerson}
               onAuthRequired={() => setShowLogin(true)}
+              disableEscape={Boolean(selectedPerson)}
+            />
+          </Suspense>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {selectedPerson && (
+          <Suspense fallback={null}>
+            <PersonDetails
+              personId={selectedPerson.id}
+              initialName={selectedPerson.name}
+              initialProfilePath={selectedPerson.profile_path}
+              onClose={closePerson}
+              onSelectMovie={openMovie}
             />
           </Suspense>
         )}
@@ -421,20 +634,20 @@ export default function App() {
 
       <footer className="mt-20 border-t border-white/5 py-12 px-6 lg:px-12 flex flex-col md:flex-row justify-between items-center gap-8">
         <div className="flex flex-col items-center md:items-start gap-4">
-          <div className="flex items-center gap-2">
-            <Film className="w-6 h-6 text-brand-accent" />
+          <div className="flex items-center gap-2.5">
+            <BrandLogo className="w-7 h-7 rounded-lg" />
             <span className="text-xl font-bold tracking-tighter uppercase font-display">
               Ciné<span className="text-brand-accent">phile</span>
             </span>
           </div>
           <p className="text-brand-secondary text-[10px] sm:text-xs font-medium tracking-widest uppercase">
-            Powered by TMDB API • Crafted with Passion
+            Powered by TMDB API • University Project Prototype
           </p>
         </div>
         
         <div className="flex flex-wrap justify-center gap-6 text-[10px] tracking-widest font-black uppercase text-brand-secondary">
-          <button onClick={() => setCurrentView('privacy')} className="hover:text-brand-accent transition-colors">Privacy Policy</button>
-          <button onClick={() => setCurrentView('terms')} className="hover:text-brand-accent transition-colors">Terms of Service</button>
+          <button onClick={() => setCurrentView('privacy')} className="hover:text-brand-accent transition-colors cursor-pointer">Privacy Policy</button>
+          <button onClick={() => setCurrentView('terms')} className="hover:text-brand-accent transition-colors cursor-pointer">Terms of Service</button>
         </div>
       </footer>
     </div>
@@ -454,6 +667,10 @@ interface SectionProps {
 }
 
 function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onGenreChange, onLoadMore, isLoadingMore }: SectionProps) {
+  const sortedGenres = genres
+    ? [...genres].sort((a, b) => a.name.localeCompare(b.name))
+    : undefined;
+
   return (
     <section>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
@@ -462,13 +679,13 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
           <span className="text-sm font-medium italic text-brand-accent opacity-80 uppercase tracking-widest">{subtitle}</span>
         </div>
 
-        {genres && onGenreChange && (
+        {sortedGenres && onGenreChange && (
           <div className="flex items-center gap-3">
             <CustomDropdown 
               label="Filter By"
               options={[
                 { id: '', label: 'All Genres' },
-                ...genres.map(g => ({ id: g.id, label: g.name }))
+                ...sortedGenres.map(g => ({ id: g.id, label: g.name }))
               ]}
               value={selectedGenre || ''}
               onChange={(val) => onGenreChange(val === '' ? null : val)}
@@ -477,7 +694,10 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
           </div>
         )}
       </div>
-      <div className="flex overflow-x-auto gap-4 sm:gap-8 pb-10 px-1 sm:px-0 scroll-smooth scroll-gpu overscroll-x-contain no-scrollbar">
+      <HorizontalScroller
+        ariaLabel={`${title} ${subtitle}`}
+        className="gap-4 sm:gap-8 pb-10 px-1 sm:px-0"
+      >
         {movies.map((movie) => (
           <MovieCard key={movie.id} movie={movie} onClick={onSelect} />
         ))}
@@ -486,14 +706,14 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
             <button 
               onClick={onLoadMore}
               disabled={isLoadingMore}
-              className="px-6 py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 active:scale-95 transition-all flex flex-col items-center gap-2 group disabled:opacity-50"
+              className="px-6 py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 active:scale-95 transition-all flex flex-col items-center gap-2 group disabled:opacity-50 cursor-pointer"
             >
               <div className="w-8 h-8 rounded-full border-2 border-dashed border-white/40 group-hover:border-white/80 group-hover:rotate-180 transition-all duration-500" />
               <span className="text-xs font-bold uppercase tracking-widest text-white/70 group-hover:text-white">{isLoadingMore ? 'Loading...' : 'Load More'}</span>
             </button>
           </div>
         )}
-      </div>
+      </HorizontalScroller>
     </section>
   );
 }

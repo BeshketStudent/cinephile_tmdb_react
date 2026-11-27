@@ -1,30 +1,31 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { User as UserIcon, Star, Heart, Calendar, AtSign, Settings, Film, Filter, SortAsc, SortDesc } from 'lucide-react';
+import { User as UserIcon, Star, Heart, Calendar, AtSign, Filter, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { Movie } from '../types';
 import MovieCard from './MovieCard';
 import CustomDropdown from './ui/CustomDropdown';
+import HorizontalScroller from './ui/HorizontalScroller';
 
 interface RatedMovie extends Movie {
   userRating: number;
 }
 
 interface ProfilePageProps {
+  watchlist: Movie[];
   onSelectMovie: (movie: Movie | null) => void;
   onClose: () => void;
+  onOpenWatchlist: () => void;
 }
 
-export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps) {
+export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenWatchlist }: ProfilePageProps) {
   const { user } = useAuth();
   const [ratedMovies, setRatedMovies] = useState<RatedMovie[]>([]);
-  const [watchlistCount, setWatchlistCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState<'rating-desc' | 'rating-asc' | 'title-asc' | 'title-desc' | 'date-desc' | 'date-asc'>('rating-desc');
   const [filterRating, setFilterRating] = useState<number | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
 
   // Memoized processed movies
   const processedMovies = useMemo(() => {
@@ -77,15 +78,8 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
       setLoading(false);
     });
 
-    // Fetch Watchlist Count
-    const watchlistQuery = query(collection(db, 'users', user.uid, 'watchlist'));
-    const unsubscribeWatchlist = onSnapshot(watchlistQuery, (snapshot) => {
-      setWatchlistCount(snapshot.size);
-    });
-
     return () => {
       unsubscribeRatings();
-      unsubscribeWatchlist();
     };
   }, [user]);
 
@@ -114,15 +108,9 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
                 <UserIcon className="w-16 h-16" />
               </div>
             )}
-            <div className="absolute bottom-0 right-0 p-2 bg-indigo-500 rounded-full border-2 border-[#050505]">
-              <Settings className="w-4 h-4 text-white" />
-            </div>
           </div>
 
           <div className="flex-1 text-center md:text-left space-y-4">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-bold uppercase tracking-widest">
-              Premium Member
-            </div>
             <h1 className="text-5xl font-bold font-display tracking-tighter uppercase leading-none">
               {user.displayName}
             </h1>
@@ -139,10 +127,14 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
           </div>
 
           <div className="flex gap-4">
-            <div className="px-8 py-4 bg-white/5 border border-white/10 rounded-2xl text-center">
-              <div className="text-2xl font-bold text-white">{watchlistCount}</div>
+            <button
+              type="button"
+              onClick={onOpenWatchlist}
+              className="px-8 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-center transition-colors cursor-pointer"
+            >
+              <div className="text-2xl font-bold text-white">{watchlist.length}</div>
               <div className="text-[10px] uppercase tracking-widest text-white/30 font-bold mt-1">Watchlist</div>
-            </div>
+            </button>
             <div className="px-8 py-4 bg-white/5 border border-white/10 rounded-2xl text-center">
               <div className="text-2xl font-bold text-white">{ratedMovies.length}</div>
               <div className="text-[10px] uppercase tracking-widest text-white/30 font-bold mt-1">Rated</div>
@@ -224,8 +216,8 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
                       exit={{ opacity: 0, scale: 0.9 }}
                       className="relative group"
                     >
-                      <MovieCard movie={movie} onClick={onSelectMovie} />
-                      <div className="absolute top-3 left-3 px-2 py-1 bg-indigo-500 rounded-lg text-[10px] font-bold text-white shadow-lg flex items-center gap-1 z-10">
+                      <MovieCard movie={movie} onClick={onSelectMovie} fullWidth />
+                      <div className="absolute top-3 left-3 px-2 py-1 bg-indigo-500 rounded-lg text-[10px] font-bold text-white shadow-lg flex items-center gap-1 z-10 pointer-events-none">
                         <Star className="w-3 h-3 fill-current" />
                         {movie.userRating}
                       </div>
@@ -241,7 +233,7 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
                     <p className="text-white/30 font-medium">No movies found with a {filterRating}-star rating.</p>
                     <button 
                       onClick={() => setFilterRating(null)}
-                      className="mt-4 text-indigo-400 font-bold hover:underline"
+                      className="mt-4 text-indigo-400 font-bold hover:underline cursor-pointer"
                     >
                       Clear Filter
                     </button>
@@ -252,7 +244,7 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
                     <p className="text-white/30 font-medium">You haven't rated any movies yet.</p>
                     <button 
                       onClick={onClose}
-                      className="mt-4 text-indigo-400 font-bold hover:underline"
+                      className="mt-4 text-indigo-400 font-bold hover:underline cursor-pointer"
                     >
                       Start Browsing
                     </button>
@@ -263,24 +255,55 @@ export default function ProfilePage({ onSelectMovie, onClose }: ProfilePageProps
           </section>
 
           <section>
-             <div className="flex items-center gap-4 mb-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div className="flex items-center gap-4">
                 <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
                   <Heart className="w-6 h-6 text-indigo-400 fill-indigo-400" />
                 </div>
-                <h2 className="text-3xl font-bold font-display uppercase tracking-tight">
-                  Recently <span className="text-brand-accent italic">Saved</span>
-                </h2>
+                <div>
+                  <h2 className="text-3xl font-bold font-display uppercase tracking-tight">
+                    Recently <span className="text-brand-accent italic">Saved</span>
+                  </h2>
+                  <p className="text-white/30 text-xs font-bold uppercase tracking-widest mt-1">
+                    {watchlist.length} {watchlist.length === 1 ? 'movie' : 'movies'} in watchlist
+                  </p>
+                </div>
               </div>
-              <p className="text-white/30 text-sm mb-8">
-                View your full collection by clicking the Heart icon in the navigation bar.
-              </p>
-              <button 
-                onClick={() => onClose()} // This would need to set to watchlist mode, will handle in App.tsx
-                className="flex items-center gap-2 px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-xs font-bold uppercase tracking-widest transition-all"
+
+              {watchlist.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenWatchlist}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-bold uppercase tracking-widest text-white/80 hover:text-white transition-all cursor-pointer w-fit"
+                >
+                  <span>View All</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {watchlist.length > 0 ? (
+              <HorizontalScroller
+                ariaLabel="Recently Saved Watchlist"
+                className="gap-4 sm:gap-6 pb-6 px-1"
               >
-                <Film className="w-4 h-4" />
-                Go to Watchlist
-              </button>
+                {watchlist.map((movie) => (
+                  <MovieCard key={movie.id} movie={movie} onClick={onSelectMovie} />
+                ))}
+              </HorizontalScroller>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-20 border-2 border-dashed border-white/5 rounded-3xl">
+                <Heart className="w-12 h-12 text-white/10 mb-4" />
+                <p className="text-white/30 font-medium">Your watchlist is currently empty.</p>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="mt-4 text-indigo-400 font-bold hover:underline cursor-pointer"
+                >
+                  Discover Movies
+                </button>
+              </div>
+            )}
           </section>
         </div>
       </div>

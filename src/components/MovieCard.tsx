@@ -7,16 +7,17 @@ import { getImageUrl } from '../services/movieService';
 interface MovieCardProps {
   movie: Movie;
   onClick: (movie: Movie) => void;
+  fullWidth?: boolean;
   key?: React.Key;
 }
 
-export default function MovieCard({ movie, onClick }: MovieCardProps) {
+export default function MovieCard({ movie, onClick, fullWidth = false }: MovieCardProps) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       whileHover={{ y: -5 }}
-      className="relative flex-none w-36 sm:w-44 md:w-52 cursor-pointer group"
+      className={`relative ${fullWidth ? 'w-full' : 'flex-none w-36 sm:w-44 md:w-52'} cursor-pointer group`}
       onClick={() => onClick(movie)}
     >
       <div className="relative aspect-[2/3] overflow-hidden rounded-2xl glass-card shadow-lg transition-all duration-500 group-hover:border-white/30">
@@ -43,10 +44,14 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
         
         <div className="absolute bottom-3 left-3 right-3 translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
-          <div className="flex items-center gap-1.5">
-            <Star className="w-3.5 h-3.5 text-indigo-400 fill-indigo-400" />
-            <span className="text-xs font-bold text-white/90">{movie.vote_average.toFixed(1)}</span>
-          </div>
+          {movie.vote_average > 0 && movie.vote_count !== 0 ? (
+            <div className="flex items-center gap-1.5">
+              <Star className="w-3.5 h-3.5 text-indigo-400 fill-indigo-400" />
+              <span className="text-xs font-bold text-white/90">{movie.vote_average.toFixed(1)}</span>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium text-white/60">No ratings</span>
+          )}
         </div>
       </div>
       <div className="mt-3">
@@ -54,7 +59,7 @@ export default function MovieCard({ movie, onClick }: MovieCardProps) {
           {movie.title}
         </h4>
         <p className="text-[11px] text-white/40 mt-0.5">
-          {movie.release_date.split('-')[0]}
+          {movie.release_date ? movie.release_date.split('-')[0] : 'TBA'}
         </p>
       </div>
     </motion.div>

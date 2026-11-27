@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { Shield } from 'lucide-react';
+import { Shield, Info } from 'lucide-react';
 
 export default function PrivacyPolicy() {
   return (
@@ -11,57 +11,57 @@ export default function PrivacyPolicy() {
       key="privacy-policy"
       className="pt-32 px-6 lg:px-12 pb-20 max-w-4xl mx-auto"
     >
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex items-center gap-4 mb-6">
         <Shield className="w-8 h-8 text-indigo-400" />
         <h1 className="text-3xl font-bold tracking-tight">Privacy Policy</h1>
       </div>
+
+      <div className="mb-8 p-5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-start gap-4">
+        <Info className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
+        <div className="space-y-1">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-300">
+            Placeholder Document — University Project
+          </p>
+          <p className="text-sm text-white/80 leading-relaxed">
+            This Privacy Policy is a <strong>placeholder created exclusively for an academic university project</strong>. Cinéphile is a non-commercial educational prototype and not a real commercial product or legal entity. The clauses below are sample text provided for demonstration purposes only and do not constitute a legally binding privacy policy.
+          </p>
+        </div>
+      </div>
+
       <div className="prose prose-invert prose-indigo max-w-none space-y-6">
-        <p className="text-white/70">Last updated: {new Date().toLocaleDateString()}</p>
+        <p className="text-white/70">Last updated: {new Date().toLocaleDateString()} (Placeholder)</p>
         
         <h2 className="text-xl font-bold text-white mt-8 mb-4">1. Introduction</h2>
         <p className="text-white/80">
-          Welcome to Cinephile. We respect your privacy and are committed to protecting your personal data. 
-          This privacy policy will inform you as to how we look after your personal data when you visit our 
-          website and tell you about your privacy rights and how the law protects you.
+          Welcome to Cinéphile. As noted above, this application is built solely as a university coursework prototype. The following placeholder sections illustrate the structure of a standard privacy policy for a movie discovery web application.
         </p>
         
-        <h2 className="text-xl font-bold text-white mt-8 mb-4">2. The Data We Collect About You</h2>
+        <h2 className="text-xl font-bold text-white mt-8 mb-4">2. The Data We Collect About You (Sample)</h2>
         <p className="text-white/80">
-          Personal data, or personal information, means any information about an individual from which that person can be identified.
-          We may collect, use, store and transfer different kinds of personal data about you which we have grouped together as follows:
+          For demonstration of authentication, watchlists, and personal ratings within this university project, the prototype may store basic account details via Firebase:
         </p>
         <ul className="list-disc pl-6 text-white/80 space-y-2">
-          <li><strong>Identity Data</strong> includes first name, last name, username or similar identifier.</li>
-          <li><strong>Contact Data</strong> includes email address.</li>
-          <li><strong>Profile Data</strong> includes your username and password, your interests, preferences, feedback and survey responses.</li>
-          <li><strong>Usage Data</strong> includes information about how you use our website, products and services.</li>
+          <li><strong>Identity Data</strong> includes display name or username provided during demo sign-in.</li>
+          <li><strong>Contact Data</strong> includes email address used for test authentication.</li>
+          <li><strong>Profile Data</strong> includes your saved watchlist items and movie ratings within the demo app.</li>
+          <li><strong>Usage Data</strong> includes basic interactions required for the prototype to function.</li>
         </ul>
 
-        <h2 className="text-xl font-bold text-white mt-8 mb-4">3. How We Use Your Personal Data</h2>
+        <h2 className="text-xl font-bold text-white mt-8 mb-4">3. How We Use Your Data (Placeholder)</h2>
         <p className="text-white/80">
-          We will only use your personal data when the law allows us to. Most commonly, we will use your personal data in the following circumstances:
+          Data entered into this educational prototype is used solely to demonstrate application features (such as saving watchlists and ratings) during project evaluation. No personal data is sold, monetized, or used for commercial advertising.
         </p>
-        <ul className="list-disc pl-6 text-white/80 space-y-2">
-          <li>Where we need to perform the contract we are about to enter into or have entered into with you.</li>
-          <li>Where it is necessary for our legitimate interests (or those of a third party) and your interests and fundamental rights do not override those interests.</li>
-          <li>Where we need to comply with a legal obligation.</li>
-        </ul>
 
         <h2 className="text-xl font-bold text-white mt-8 mb-4">4. Data Security</h2>
         <p className="text-white/80">
-          We have put in place appropriate security measures to prevent your personal data from being accidentally lost, used or accessed in an unauthorised way, altered or disclosed.
+          Please avoid entering sensitive personal information. Because this is a student/university demonstration project, data stored in the prototype may be cleared or reset after academic evaluation.
         </p>
 
-        <h2 className="text-xl font-bold text-white mt-8 mb-4">5. Your Legal Rights</h2>
+        <h2 className="text-xl font-bold text-white mt-8 mb-4">5. Contact Information</h2>
         <p className="text-white/80">
-          Under certain circumstances, you have rights under data protection laws in relation to your personal data, including the right to request access, correction, erasure, restriction, transfer, to object to processing, to portability of data and (where the lawful ground of processing is consent) to withdraw consent.
+          This is a placeholder section for a university coursework project. No commercial data controller is associated with this demo.
         </p>
-
-        <h2 className="text-xl font-bold text-white mt-8 mb-4">6. Contact Us</h2>
-        <p className="text-white/80">
-          If you have any questions about this privacy policy or our privacy practices, please contact us at:
-        </p>
-        <p className="text-white/60 italic mt-2">[Contact Information Placeholder]</p>
+        <p className="text-white/60 italic mt-2">[University Project Contact Placeholder]</p>
       </div>
     </motion.div>
   );
