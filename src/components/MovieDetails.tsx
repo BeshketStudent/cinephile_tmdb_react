@@ -207,7 +207,7 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowTrailer(false)}
-            className="fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-10 cursor-pointer"
+            className="fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 md:p-10 cursor-pointer"
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -315,12 +315,12 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
       <div className="relative z-10 -mt-20 md:-mt-40 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 md:gap-12">
           {/* Left: Poster */}
-          <div className="lg:col-span-4 max-w-xs mx-auto lg:max-w-none">
+          <div className="lg:col-span-4 w-48 sm:w-64 lg:w-full mx-auto lg:mx-0">
             <motion.div
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2 }}
-              className="aspect-[2/3] rounded-3xl overflow-hidden shadow-2xl border border-white/20 ring-1 ring-white/10"
+              className="aspect-[2/3] rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/20 ring-1 ring-white/10"
             >
               <img
                 src={getImageUrl(movie.poster_path, 'w780')}
@@ -332,42 +332,45 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
           </div>
 
           {/* Right: Detailed Info */}
-          <div className="lg:col-span-8 pt-24 lg:pt-8">
+          <div className="lg:col-span-8 pt-2 sm:pt-6 lg:pt-8">
             <motion.div
               initial={{ y: 30, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.3 }}
             >
-              <div className="flex items-center gap-3 mb-4">
+              <div className="flex items-center gap-3 mb-3 sm:mb-4">
                 <span className="text-indigo-400 font-bold uppercase tracking-[0.2em] text-[10px] bg-white/5 px-2 py-1 rounded border border-white/10">Feature</span>
               </div>
-              <h1 className="text-4xl sm:text-5xl md:text-8xl font-bold font-display tracking-tighter mb-4 text-white/90">
+              <h1 className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-bold font-display tracking-tighter mb-4 text-white/90 leading-[1.05]">
                 {movie.title}
               </h1>
               
               {details && (
-                <div className="flex flex-col gap-6 mb-10">
-                  <p className="text-xl italic text-white/60 font-normal">
-                    {details.tagline}
-                  </p>
+                <div className="flex flex-col gap-5 sm:gap-6 mb-8 sm:mb-10">
+                  {details.tagline && (
+                    <p className="text-base sm:text-xl italic text-white/60 font-normal">
+                      {details.tagline}
+                    </p>
+                  )}
                   
                   {trailer && (
                     <motion.button 
+                      type="button"
                       onClick={() => setShowTrailer(true)}
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      className="inline-flex items-center gap-3 w-fit px-8 py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl border border-white/10 backdrop-blur-md transition-all group"
+                      className="inline-flex items-center gap-3 w-full sm:w-fit justify-center sm:justify-start px-6 sm:px-8 py-3.5 sm:py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl border border-white/10 backdrop-blur-md transition-all group cursor-pointer"
                     >
-                      <div className="w-10 h-10 bg-indigo-500 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
-                        <Play className="w-5 h-5 fill-current" />
+                      <div className="w-9 h-9 sm:w-10 sm:h-10 bg-indigo-500 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                        <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
                       </div>
-                      <span className="font-bold uppercase tracking-[0.2em] text-xs">Watch Official Trailer</span>
+                      <span className="font-bold uppercase tracking-[0.16em] sm:tracking-[0.2em] text-xs">Watch Official Trailer</span>
                     </motion.button>
                   )}
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-4 sm:gap-8 mb-12 items-center">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-y-5 gap-x-4 sm:gap-8 mb-10 sm:mb-12 items-start sm:items-center">
                 <div className="flex flex-col gap-1 sm:gap-2">
                   <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">TMDB Average</span>
                   {(() => {
@@ -388,16 +391,18 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
                   })()}
                 </div>
 
-                <div className="flex flex-col gap-1 sm:gap-2 border-l border-white/5 pl-4 sm:pl-8">
+                <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/5 sm:pl-8">
                   <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">Your Rating</span>
-                  <div className="flex items-center gap-1 sm:gap-1.5">
+                  <div className="flex items-center gap-0.5 sm:gap-1.5">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
+                        type="button"
                         key={star}
+                        aria-label={`Rate ${star} out of 5 stars`}
                         onMouseEnter={() => setHoverRating(star)}
                         onMouseLeave={() => setHoverRating(null)}
                         onClick={() => handleRate(star)}
-                        className="transition-transform active:scale-90"
+                        className="p-0.5 transition-transform active:scale-90 cursor-pointer"
                       >
                         <Star 
                           className={`w-5 h-5 sm:w-6 sm:h-6 transition-colors ${
@@ -413,20 +418,20 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
 
                 {details && (
                   <>
-                    <div className="flex flex-col gap-1 sm:gap-2 border-l border-white/5 pl-4 sm:pl-8">
+                    <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/5 sm:pl-8">
                       <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">Runtime</span>
                       <div className="flex items-center gap-2 text-white/40 font-medium">
                         <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
-                        <span className="text-lg sm:text-xl text-white/90">
+                        <span className="text-base sm:text-xl text-white/90">
                           {details.runtime > 0 ? `${details.runtime} min` : 'TBA'}
                         </span>
                       </div>
                     </div>
-                    <div className="flex flex-col gap-1 sm:gap-2 border-l border-white/5 pl-4 sm:pl-8">
+                    <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/5 sm:pl-8">
                       <span className="text-[10px] uppercase tracking-widest text-white/30 font-bold">Release</span>
                       <div className="flex items-center gap-2 text-white/40 font-medium">
                         <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
-                        <span className="text-lg sm:text-xl text-white/90">
+                        <span className="text-base sm:text-xl text-white/90">
                           {details.release_date ? details.release_date.split('-')[0] : 'TBA'}
                         </span>
                       </div>
@@ -469,11 +474,11 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
                 </section>
 
                 <section>
-                  <div className="flex items-baseline justify-between mb-6">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
                     <h3 className="text-xs uppercase tracking-[0.3em] text-white/40 font-bold">Starring</h3>
-                    <span className="text-[10px] uppercase tracking-widest text-white/30">Click a person to view filmography</span>
+                    <span className="text-[10px] uppercase tracking-widest text-white/30">Select a person to view filmography</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
                     {cast.map((actor) => (
                       <button
                         key={actor.id}
@@ -515,7 +520,7 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
                 {keyCrew.length > 0 && (
                   <section>
                     <h3 className="text-xs uppercase tracking-[0.3em] text-white/40 mb-5 font-bold">Key Crew</h3>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                       {keyCrew.map((member) => (
                         <button
                           key={member.id}

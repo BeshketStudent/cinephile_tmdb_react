@@ -15,6 +15,7 @@
   html, body {
     @apply bg-[#050505] text-white font-sans antialiased selection:bg-brand-accent selection:text-white;
     overflow-x: clip;
+    overflow-anchor: none;
     width: 100%;
     max-width: 100%;
   }

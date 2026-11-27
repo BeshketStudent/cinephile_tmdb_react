@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { User as UserIcon, Star, Heart, Calendar, AtSign, Filter, ArrowRight } from 'lucide-react';
+import { User as UserIcon, Star, Heart, Calendar, AtSign, Filter, ArrowRight, LogOut } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
@@ -21,7 +21,7 @@ interface ProfilePageProps {
 }
 
 export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenWatchlist }: ProfilePageProps) {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [ratedMovies, setRatedMovies] = useState<RatedMovie[]>([]);
   const [loading, setLoading] = useState(true);
   const [sortBy, setSortBy] = useState<'rating-desc' | 'rating-asc' | 'title-asc' | 'title-desc' | 'date-desc' | 'date-asc'>('rating-desc');
@@ -90,53 +90,66 @@ export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenW
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
-      className="pt-32 px-6 lg:px-12 pb-20 min-h-screen relative z-10"
+      className="pt-24 sm:pt-32 px-4 sm:px-6 lg:px-12 pb-20 min-h-screen relative z-10"
     >
       {/* Header / User Info */}
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-col md:flex-row items-center md:items-end gap-8 mb-16">
+        <div className="flex flex-col md:flex-row items-center md:items-end gap-6 sm:gap-8 mb-12 sm:mb-16">
           <div className="relative group">
             <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-rose-500 rounded-full blur opacity-40 group-hover:opacity-75 transition duration-500" />
             {user.photoURL ? (
               <img 
                 src={user.photoURL} 
                 alt={user.displayName || 'User'} 
-                className="relative w-32 h-32 rounded-full border-2 border-white/10 object-cover"
+                className="relative w-24 h-24 sm:w-32 sm:h-32 rounded-full border-2 border-white/10 object-cover"
               />
             ) : (
-              <div className="relative w-32 h-32 rounded-full border-2 border-white/10 flex items-center justify-center bg-white/5 text-white/50">
-                <UserIcon className="w-16 h-16" />
+              <div className="relative w-24 h-24 sm:w-32 sm:h-32 rounded-full border-2 border-white/10 flex items-center justify-center bg-white/5 text-white/50">
+                <UserIcon className="w-12 h-12 sm:w-16 sm:h-16" />
               </div>
             )}
           </div>
 
-          <div className="flex-1 text-center md:text-left space-y-4">
-            <h1 className="text-5xl font-bold font-display tracking-tighter uppercase leading-none">
-              {user.displayName}
+          <div className="flex-1 min-w-0 text-center md:text-left space-y-3 sm:space-y-4">
+            <h1 className="text-3xl sm:text-5xl font-bold font-display tracking-tighter uppercase leading-tight break-words">
+              {user.displayName || 'Account'}
             </h1>
-            <div className="flex flex-wrap justify-center md:justify-start gap-6 text-white/40 text-sm">
-              <div className="flex items-center gap-2">
-                <AtSign className="w-4 h-4" />
-                <span>{user.email}</span>
+            <div className="flex flex-wrap justify-center md:justify-start gap-x-5 gap-y-2 text-white/40 text-xs sm:text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <AtSign className="w-4 h-4 shrink-0" />
+                <span className="truncate">{user.email}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4" />
+                <Calendar className="w-4 h-4 shrink-0" />
                 <span>Joined {new Date(user.metadata.creationTime || '').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span>
               </div>
             </div>
+            <div className="pt-1 flex justify-center md:justify-start">
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 text-xs font-bold uppercase tracking-widest transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex gap-4">
+          <div className="flex w-full sm:w-auto justify-center gap-3 sm:gap-4">
             <button
               type="button"
               onClick={onOpenWatchlist}
-              className="px-8 py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-center transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none px-6 sm:px-8 py-3.5 sm:py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl text-center transition-colors cursor-pointer"
             >
-              <div className="text-2xl font-bold text-white">{watchlist.length}</div>
+              <div className="text-xl sm:text-2xl font-bold text-white">{watchlist.length}</div>
               <div className="text-[10px] uppercase tracking-widest text-white/30 font-bold mt-1">Watchlist</div>
             </button>
-            <div className="px-8 py-4 bg-white/5 border border-white/10 rounded-2xl text-center">
-              <div className="text-2xl font-bold text-white">{ratedMovies.length}</div>
+            <div className="flex-1 sm:flex-none px-6 sm:px-8 py-3.5 sm:py-4 bg-white/5 border border-white/10 rounded-2xl text-center">
+              <div className="text-xl sm:text-2xl font-bold text-white">{ratedMovies.length}</div>
               <div className="text-[10px] uppercase tracking-widest text-white/30 font-bold mt-1">Rated</div>
             </div>
           </div>
@@ -160,7 +173,7 @@ export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenW
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4">
                 {/* Sort Dropdown */}
                 <CustomDropdown 
                   options={[
@@ -173,22 +186,24 @@ export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenW
                   ]}
                   value={sortBy}
                   onChange={(val) => setSortBy(val)}
-                  className="min-w-[180px]"
+                  className="w-full sm:w-auto sm:min-w-[180px]"
                 />
 
                 {/* Filter Rating */}
-                <div className="flex items-center bg-white/5 border border-white/10 rounded-xl p-1">
+                <div className="flex flex-wrap items-center justify-between sm:justify-start bg-white/5 border border-white/10 rounded-xl p-1 gap-0.5">
                   <button 
+                    type="button"
                     onClick={() => setFilterRating(null)}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${filterRating === null ? 'bg-indigo-500 text-white' : 'text-white/40 hover:text-white'}`}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer ${filterRating === null ? 'bg-indigo-500 text-white' : 'text-white/40 hover:text-white'}`}
                   >
                     All
                   </button>
                   {[5, 4, 3, 2, 1].map((rating) => (
                     <button 
+                      type="button"
                       key={rating}
                       onClick={() => setFilterRating(rating)}
-                      className={`px-3 py-1.5 rounded-lg flex items-center gap-1 text-[10px] font-bold transition-all ${filterRating === rating ? 'bg-indigo-500 text-white' : 'text-white/40 hover:text-white'}`}
+                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1 text-[10px] font-bold transition-all cursor-pointer ${filterRating === rating ? 'bg-indigo-500 text-white' : 'text-white/40 hover:text-white'}`}
                     >
                       <span>{rating}</span>
                       <Star className={`w-3 h-3 ${filterRating === rating ? 'fill-current' : ''}`} />
@@ -199,13 +214,13 @@ export default function ProfilePage({ watchlist, onSelectMovie, onClose, onOpenW
             </div>
 
             {loading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6 lg:gap-8">
                 {[...Array(6)].map((_, i) => (
                   <div key={i} className="aspect-[2/3] bg-white/5 rounded-2xl animate-pulse" />
                 ))}
               </div>
             ) : processedMovies.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6 lg:gap-8">
                 <AnimatePresence mode="popLayout">
                   {processedMovies.map((movie) => (
                     <motion.div 

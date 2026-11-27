@@ -23,14 +23,11 @@ async function tmdbRequest(endpoint: string, params: Record<string, string> = {}
 
   const url = `${BASE_URL}${endpoint}?${queryParams}`;
   
-  // Safely access fetch from the global scope
-  const safeFetch = typeof window !== 'undefined' ? window.fetch : globalThis.fetch;
-  
-  if (typeof safeFetch !== 'function') {
+  if (typeof globalThis.fetch !== 'function') {
     throw new Error('Global fetch API is not available in this environment.');
   }
 
-  const response = await safeFetch(url);
+  const response = await globalThis.fetch(url);
   if (!response.ok) {
     throw new Error(`Movie Database Error: ${response.status} ${response.statusText}`);
   }

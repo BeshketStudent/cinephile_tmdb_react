@@ -68,6 +68,7 @@ export default function App() {
   const [topRatedPage, setTopRatedPage] = useState(1);
   const [loadingPopular, setLoadingPopular] = useState(false);
   const [loadingTopRated, setLoadingTopRated] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Movie[] | null>(null);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<SelectedPerson | null>(null);
@@ -360,6 +361,7 @@ export default function App() {
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
 
   const handleSearch = useCallback((queryStr: string) => {
+    setSearchQuery(queryStr);
     if (searchTimeout) {
       clearTimeout(searchTimeout);
     }
@@ -368,6 +370,8 @@ export default function App() {
       setSearchResults(null);
       return;
     }
+
+    setCurrentView('home');
     
     const newTimeout = setTimeout(async () => {
       try {
@@ -460,15 +464,30 @@ export default function App() {
       </div>
       
       <Navbar 
+        searchQuery={searchQuery}
+        activeView={currentView}
         onSearch={handleSearch} 
         onHome={() => {
+          setSearchQuery('');
           setSearchResults(null);
           setCurrentView('home');
         }} 
-        onWatchlistToggle={() => setCurrentView(currentView === 'watchlist' ? 'home' : 'watchlist')}
+        onWatchlistToggle={() => {
+          setSearchQuery('');
+          setSearchResults(null);
+          setCurrentView(currentView === 'watchlist' ? 'home' : 'watchlist');
+        }}
         onLoginClick={() => setShowLogin(true)}
-        onProfileClick={() => setCurrentView(currentView === 'profile' ? 'home' : 'profile')}
-        onAdvancedSearchClick={() => setCurrentView(currentView === 'search' ? 'home' : 'search')}
+        onProfileClick={() => {
+          setSearchQuery('');
+          setSearchResults(null);
+          setCurrentView(currentView === 'profile' ? 'home' : 'profile');
+        }}
+        onAdvancedSearchClick={() => {
+          setSearchQuery('');
+          setSearchResults(null);
+          setCurrentView(currentView === 'search' ? 'home' : 'search');
+        }}
       />
 
       <AnimatePresence mode="wait">
@@ -489,15 +508,15 @@ export default function App() {
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
-            className="pt-32 px-6 lg:px-12 pb-20 min-h-screen max-w-[1600px] mx-auto"
+            className="pt-24 sm:pt-32 px-4 sm:px-6 lg:px-12 pb-20 min-h-screen max-w-[1600px] mx-auto"
           >
-            <div className="flex items-center justify-between gap-4 mb-12">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
-                  <Heart className="w-8 h-8 text-indigo-400 fill-indigo-400" />
+            <div className="flex items-center justify-between gap-4 mb-8 sm:mb-12">
+              <div className="flex items-center gap-3 sm:gap-4">
+                <div className="p-2.5 sm:p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
+                  <Heart className="w-6 h-6 sm:w-8 sm:h-8 text-indigo-400 fill-indigo-400" />
                 </div>
                 <div>
-                  <h2 className="text-4xl font-bold font-display uppercase tracking-tighter">
+                  <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter">
                     My <span className="text-brand-accent italic">Watchlist</span>
                   </h2>
                   <p className="text-white/30 text-xs font-bold uppercase tracking-widest mt-1">
@@ -508,16 +527,17 @@ export default function App() {
             </div>
 
             {watchlist.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 sm:gap-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
                 {watchlist.map((movie) => (
                   <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center py-40 opacity-40">
+              <div className="flex flex-col items-center justify-center py-28 sm:py-40 opacity-40 text-center">
                 <Heart className="w-16 h-16 mb-6 stroke-1" />
-                <p className="text-xl font-light">Your watchlist is currently empty.</p>
+                <p className="text-lg sm:text-xl font-light">Your watchlist is currently empty.</p>
                 <button 
+                  type="button"
                   onClick={() => setCurrentView('home')}
                   className="mt-6 text-indigo-400 hover:underline text-sm font-bold uppercase tracking-widest cursor-pointer"
                 >
@@ -540,19 +560,19 @@ export default function App() {
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
-            className="pt-32 px-6 lg:px-12 pb-20 max-w-[1600px] mx-auto"
+            className="pt-24 sm:pt-32 px-4 sm:px-6 lg:px-12 pb-20 max-w-[1600px] mx-auto"
           >
-            <h2 className="text-4xl font-bold font-display uppercase tracking-tighter mb-12 flex items-center gap-4">
+            <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter mb-8 sm:mb-12 flex items-center gap-3 sm:gap-4">
               Search <span className="text-brand-accent italic">Results</span>
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 sm:gap-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
               {searchResults.map((movie) => (
                 <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
               ))}
             </div>
             {searchResults.length === 0 && (
-              <div className="text-center py-40">
-                <p className="text-brand-secondary text-xl font-light">No movies found matching your request.</p>
+              <div className="text-center py-28 sm:py-40">
+                <p className="text-brand-secondary text-lg sm:text-xl font-light">No movies found matching your request.</p>
               </div>
             )}
           </motion.div>
@@ -565,7 +585,7 @@ export default function App() {
           >
             {trending[0] && <Hero movie={trending[0]} onDetails={openMovie} />}
 
-            <div className="relative z-10 px-6 lg:px-12 py-20 lg:-mt-20 space-y-28">
+            <div className="relative z-10 px-4 sm:px-6 lg:px-12 py-12 sm:py-20 lg:-mt-20 space-y-16 sm:space-y-28">
               <Section 
                 title="Trending" 
                 subtitle="Now" 
@@ -673,14 +693,14 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
 
   return (
     <section>
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
-        <div className="flex items-baseline gap-3">
-          <h2 className="text-3xl font-bold font-display uppercase tracking-tight">{title}</h2>
-          <span className="text-sm font-medium italic text-brand-accent opacity-80 uppercase tracking-widest">{subtitle}</span>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6 mb-6 sm:mb-12">
+        <div className="flex items-baseline gap-2.5 sm:gap-3">
+          <h2 className="text-2xl sm:text-3xl font-bold font-display uppercase tracking-tight">{title}</h2>
+          <span className="text-xs sm:text-sm font-medium italic text-brand-accent opacity-80 uppercase tracking-widest">{subtitle}</span>
         </div>
 
         {sortedGenres && onGenreChange && (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
             <CustomDropdown 
               label="Filter By"
               options={[
@@ -689,7 +709,7 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
               ]}
               value={selectedGenre || ''}
               onChange={(val) => onGenreChange(val === '' ? null : val)}
-              className="min-w-[160px]"
+              className="w-full sm:w-auto sm:min-w-[160px]"
             />
           </div>
         )}

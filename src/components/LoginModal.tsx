@@ -66,25 +66,27 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-md overflow-hidden rounded-3xl bg-[#0a0a0a] border border-white/10 shadow-2xl"
+            className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#0a0a0a] border border-white/10 shadow-2xl"
           >
             {/* Background Accent */}
-            <div className="absolute -top-24 -left-24 w-48 h-48 bg-indigo-500/20 blur-[80px] rounded-full" />
-            <div className="absolute -bottom-24 -right-24 w-48 h-48 bg-rose-500/20 blur-[80px] rounded-full" />
+            <div className="pointer-events-none absolute -top-24 -left-24 w-48 h-48 bg-indigo-500/20 blur-[80px] rounded-full" />
+            <div className="pointer-events-none absolute -bottom-24 -right-24 w-48 h-48 bg-rose-500/20 blur-[80px] rounded-full" />
 
-            <div className="relative p-8">
-              <div className="flex items-center justify-between mb-8">
+            <div className="relative p-5 sm:p-8">
+              <div className="flex items-center justify-between mb-6 sm:mb-8">
                 <div>
-                  <h2 className="text-3xl font-bold font-display tracking-tight text-white/90">
+                  <h2 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-white/90">
                     {isSignUp ? 'Join Cinéphile' : 'Welcome Back'}
                   </h2>
-                  <p className="text-sm text-white/40 mt-1">
+                  <p className="text-xs sm:text-sm text-white/40 mt-1">
                     {isSignUp ? 'Create an account to start your list' : 'Sign in to access your watchlist'}
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="p-2 rounded-full hover:bg-white/5 transition-colors text-white/40"
+                  aria-label="Close modal"
+                  className="p-2 rounded-full hover:bg-white/5 transition-colors text-white/40 hover:text-white cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -159,20 +161,22 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleGoogleSignIn}
                   disabled={loading}
-                  className="w-full py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition-all flex items-center justify-center gap-3 text-sm font-semibold text-white/80"
+                  className="w-full py-3.5 sm:py-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-2xl transition-all flex items-center justify-center gap-3 text-sm font-semibold text-white/80 cursor-pointer"
                 >
                   <Chrome className="w-5 h-5" />
                   Google
                 </button>
               </div>
 
-              <p className="mt-8 text-center text-sm text-white/30">
+              <p className="mt-6 sm:mt-8 text-center text-sm text-white/30">
                 {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
                 <button
+                  type="button"
                   onClick={() => setIsSignUp(!isSignUp)}
-                  className="text-indigo-400 font-bold hover:underline underline-offset-4"
+                  className="text-indigo-400 font-bold hover:underline underline-offset-4 cursor-pointer"
                 >
                   {isSignUp ? 'Sign In' : 'Sign Up'}
                 </button>

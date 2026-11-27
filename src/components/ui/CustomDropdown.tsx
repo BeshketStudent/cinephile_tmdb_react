@@ -60,13 +60,13 @@ export default function CustomDropdown({
   }, []);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: PointerEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
+    return () => document.removeEventListener('pointerdown', handleClickOutside);
   }, []);
 
   useEffect(() => {
@@ -243,7 +243,7 @@ export default function CustomDropdown({
                       onChange(option.id);
                       setIsOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left text-[10px] font-bold uppercase tracking-widest transition-colors cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3 py-3 sm:py-2.5 rounded-lg text-left text-xs sm:text-[10px] font-bold uppercase tracking-widest transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-500/15 text-indigo-400'
                         : isHighlighted

@@ -196,9 +196,9 @@ export default function PersonDetails({
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 pt-6 pb-20">
         {/* Person Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 items-start mb-16">
-          <div className="md:col-span-4 lg:col-span-3 max-w-[260px] mx-auto md:mx-0 w-full">
-            <div className="aspect-[2/3] rounded-3xl overflow-hidden glass-card border border-white/15 shadow-2xl">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-start mb-12 sm:mb-16">
+          <div className="md:col-span-4 lg:col-span-3 max-w-[190px] sm:max-w-[240px] md:max-w-[260px] mx-auto md:mx-0 w-full">
+            <div className="aspect-[2/3] rounded-2xl sm:rounded-3xl overflow-hidden glass-card border border-white/15 shadow-2xl">
               {profilePath ? (
                 <img
                   src={getImageUrl(profilePath, 'h632')}
@@ -215,15 +215,15 @@ export default function PersonDetails({
             </div>
           </div>
 
-          <div className="md:col-span-8 lg:col-span-9 space-y-6">
+          <div className="md:col-span-8 lg:col-span-9 space-y-5 sm:space-y-6">
             <div>
               {person?.known_for_department && (
-                <span className="inline-flex items-center gap-1.5 text-indigo-400 font-bold uppercase tracking-[0.2em] text-[10px] bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20 mb-4">
+                <span className="inline-flex items-center gap-1.5 text-indigo-400 font-bold uppercase tracking-[0.2em] text-[10px] bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20 mb-3 sm:mb-4">
                   <Clapperboard className="w-3 h-3" />
                   {person.known_for_department}
                 </span>
               )}
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold font-display tracking-tighter text-white/95">
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold font-display tracking-tighter text-white/95">
                 {displayName}
               </h1>
             </div>
@@ -327,12 +327,12 @@ export default function PersonDetails({
               ]}
               value={sortBy}
               onChange={(val) => setSortBy(val as SortOption)}
-              className="min-w-[180px]"
+              className="w-full sm:w-auto sm:min-w-[180px]"
             />
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
               {Array.from({ length: 12 }).map((_, i) => (
                 <div key={i} className="space-y-3">
                   <div className="aspect-[2/3] rounded-2xl bg-white/5 animate-pulse" />
@@ -342,7 +342,7 @@ export default function PersonDetails({
               ))}
             </div>
           ) : sortedCredits.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
               {sortedCredits.map((credit) => {
                 const roleLabel = activeTab === 'cast' ? credit.character : credit.job;
                 const year = credit.release_date ? credit.release_date.split('-')[0] : 'TBA';

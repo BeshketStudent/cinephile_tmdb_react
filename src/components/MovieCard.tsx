@@ -41,9 +41,9 @@ export default function MovieCard({ movie, onClick, fullWidth = false }: MovieCa
           <Film className="w-10 h-10 text-white/20 mb-2" />
           <span className="text-xs text-white/40 text-center px-4 font-medium leading-tight">{movie.title}</span>
         </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-300" />
         
-        <div className="absolute bottom-3 left-3 right-3 translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
+        <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 right-2.5 sm:right-3 translate-y-0 opacity-100 sm:translate-y-2 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 transition-all duration-300">
           {movie.vote_average > 0 && movie.vote_count !== 0 ? (
             <div className="flex items-center gap-1.5">
               <Star className="w-3.5 h-3.5 text-indigo-400 fill-indigo-400" />

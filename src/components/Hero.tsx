@@ -67,7 +67,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
 
   return (
     <>
-      <section className="relative h-[85vh] w-full overflow-hidden flex items-end pb-24 px-6 lg:px-12 pt-32">
+      <section className="relative min-h-[78vh] sm:min-h-[85vh] h-auto w-full overflow-hidden flex items-end pb-14 sm:pb-24 px-4 sm:px-6 lg:px-12 pt-28 sm:pt-32">
         {/* Background Image with Blur/Mask */}
         <div className="absolute inset-0 z-0">
           <img
@@ -76,19 +76,19 @@ export default function Hero({ movie, onDetails }: HeroProps) {
             className="w-full h-full object-cover"
             referrerPolicy="no-referrer"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/40 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 sm:via-black/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/45 sm:via-transparent to-transparent" />
         </div>
 
-        <div className="relative z-10 max-w-2xl">
+        <div className="relative z-10 w-full max-w-2xl">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.8, ease: 'easeOut' }}
           >
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-4 sm:mb-6">
               <span className="px-2.5 py-1 text-[10px] bg-brand-accent rounded text-white font-bold uppercase tracking-[0.2em]">Trending</span>
-              <span className="text-white/60 text-sm font-medium tracking-wide">
+              <span className="text-white/70 text-xs sm:text-sm font-medium tracking-wide">
                 {movie.vote_average > 0 && movie.vote_count !== 0
                   ? `${movie.vote_average.toFixed(1)} Rating`
                   : 'No ratings'}{' '}
@@ -96,15 +96,15 @@ export default function Hero({ movie, onDetails }: HeroProps) {
               </span>
             </div>
 
-            <h1 className="mb-6 text-4xl sm:text-6xl md:text-8xl font-bold tracking-tighter text-white/90 font-display text-shadow leading-[1.1] sm:leading-[0.9]">
+            <h1 className="mb-4 sm:mb-6 text-4xl sm:text-6xl md:text-8xl font-bold tracking-tighter text-white/95 font-display text-shadow leading-[1.05] sm:leading-[0.9]">
               {movie.title}
             </h1>
 
-            <p className="mb-10 text-base leading-relaxed text-white/60 font-medium max-w-lg">
+            <p className="mb-7 sm:mb-10 text-sm sm:text-base leading-relaxed text-white/70 sm:text-white/60 font-medium max-w-lg line-clamp-4 sm:line-clamp-none">
               {movie.overview}
             </p>
 
-            <div className="flex flex-wrap gap-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4">
               <motion.button
                 type="button"
                 onClick={() => {
@@ -115,7 +115,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
                 disabled={!trailerKey && !loadingTrailer}
                 whileHover={trailerKey ? { scale: 1.05 } : undefined}
                 whileTap={trailerKey ? { scale: 0.95 } : undefined}
-                className="inline-flex items-center gap-2.5 px-8 py-3.5 bg-white text-black font-semibold rounded-xl hover:bg-white/90 transition-colors shadow-xl shadow-white/5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center justify-center gap-2.5 px-6 sm:px-8 py-3.5 bg-white text-black font-semibold rounded-xl hover:bg-white/90 transition-colors shadow-xl shadow-white/5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>{loadingTrailer ? 'Loading Trailer...' : trailerKey ? 'Watch Trailer' : 'No Trailer'}</span>
@@ -126,7 +126,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
                 onClick={() => onDetails(movie)}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="px-8 py-3.5 bg-white/10 backdrop-blur-md text-white font-semibold rounded-xl border border-white/20 hover:bg-white/20 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 bg-white/10 backdrop-blur-md text-white font-semibold rounded-xl border border-white/20 hover:bg-white/20 transition-colors cursor-pointer"
               >
                 View Details
               </motion.button>
@@ -142,7 +142,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setShowTrailer(false)}
-            className="fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-10 cursor-pointer"
+            className="fixed inset-0 z-[110] bg-black/90 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 md:p-10 cursor-pointer"
           >
             <div
               onClick={(e) => e.stopPropagation()}
