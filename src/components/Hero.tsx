@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Play, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Movie } from '../types';
-import { getImageUrl, movieService } from '../services/movieService';
+import { getImageUrl, getMediaBadgeLabel, movieService } from '../services/movieService';
 
 interface HeroProps {
   movie: Movie;
@@ -14,6 +14,9 @@ export default function Hero({ movie, onDetails }: HeroProps) {
   const [loadingTrailer, setLoadingTrailer] = useState(true);
   const [showTrailer, setShowTrailer] = useState(false);
 
+  const mediaType = movie.media_type || 'movie';
+  const badgeLabel = getMediaBadgeLabel(movie);
+
   useEffect(() => {
     let active = true;
     setLoadingTrailer(true);
@@ -21,7 +24,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
     setShowTrailer(false);
 
     movieService
-      .getMovieVideos(movie.id)
+      .getMediaVideos(movie.id, mediaType)
       .then((videosData) => {
         if (!active) return;
         const trailerVideo = (videosData.results || []).find(
@@ -41,7 +44,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
     return () => {
       active = false;
     };
-  }, [movie.id]);
+  }, [movie.id, mediaType]);
 
   useEffect(() => {
     if (!showTrailer) return;
@@ -67,8 +70,8 @@ export default function Hero({ movie, onDetails }: HeroProps) {
 
   return (
     <>
-      <section className="relative min-h-[78vh] sm:min-h-[85vh] h-auto w-full overflow-hidden flex items-end pb-14 sm:pb-24 px-4 sm:px-6 lg:px-12 pt-28 sm:pt-32">
-        {/* Background Image with Blur/Mask */}
+      <section className="relative min-h-[76vh] sm:min-h-[82vh] h-auto w-full overflow-hidden flex items-end pb-14 sm:pb-24 px-4 sm:px-6 lg:px-12 pt-36 sm:pt-40">
+        {/* Background Image with Contrast Scrim */}
         <div className="absolute inset-0 z-0">
           <img
             src={getImageUrl(movie.backdrop_path)}
@@ -76,19 +79,24 @@ export default function Hero({ movie, onDetails }: HeroProps) {
             className="w-full h-full object-cover"
             referrerPolicy="no-referrer"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 sm:via-black/40 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/45 sm:via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#050505]/95 via-black/65 sm:via-black/50 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/50 sm:via-black/20 to-black/30" />
         </div>
 
         <div className="relative z-10 w-full max-w-2xl">
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.8, ease: 'easeOut' }}
+            transition={{ duration: 0.6, ease: 'easeOut' }}
           >
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mb-4 sm:mb-6">
-              <span className="px-2.5 py-1 text-[10px] bg-brand-accent rounded text-white font-bold uppercase tracking-[0.2em]">Trending</span>
-              <span className="text-white/70 text-xs sm:text-sm font-medium tracking-wide">
+              <span className="px-2.5 py-1 text-[11px] bg-indigo-600 rounded text-white font-bold uppercase tracking-[0.18em]">
+                Trending
+              </span>
+              <span className="px-2.5 py-1 text-[11px] bg-white/10 border border-white/20 rounded text-white/90 font-semibold uppercase tracking-[0.14em]">
+                {badgeLabel}
+              </span>
+              <span className="text-white/85 text-xs sm:text-sm font-medium tracking-wide">
                 {movie.vote_average > 0 && movie.vote_count !== 0
                   ? `${movie.vote_average.toFixed(1)} Rating`
                   : 'No ratings'}{' '}
@@ -96,11 +104,11 @@ export default function Hero({ movie, onDetails }: HeroProps) {
               </span>
             </div>
 
-            <h1 className="mb-4 sm:mb-6 text-4xl sm:text-6xl md:text-8xl font-bold tracking-tighter text-white/95 font-display text-shadow leading-[1.05] sm:leading-[0.9]">
+            <h1 className="mb-4 sm:mb-6 text-4xl sm:text-6xl md:text-8xl font-bold tracking-tighter text-white font-display text-shadow leading-[1.05] sm:leading-[0.92]">
               {movie.title}
             </h1>
 
-            <p className="mb-7 sm:mb-10 text-sm sm:text-base leading-relaxed text-white/70 sm:text-white/60 font-medium max-w-lg line-clamp-4 sm:line-clamp-none">
+            <p className="mb-7 sm:mb-10 text-sm sm:text-base leading-relaxed text-white/80 font-medium max-w-lg line-clamp-4 sm:line-clamp-none">
               {movie.overview}
             </p>
 
@@ -126,7 +134,7 @@ export default function Hero({ movie, onDetails }: HeroProps) {
                 onClick={() => onDetails(movie)}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 bg-white/10 backdrop-blur-md text-white font-semibold rounded-xl border border-white/20 hover:bg-white/20 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center px-6 sm:px-8 py-3.5 bg-white/15 backdrop-blur-md text-white font-semibold rounded-xl border border-white/25 hover:bg-white/25 transition-colors cursor-pointer"
               >
                 View Details
               </motion.button>

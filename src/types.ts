@@ -1,3 +1,22 @@
+export type MediaType = 'movie' | 'tv';
+
+export type MediaCategory =
+  | 'movies'
+  | 'series'
+  | 'animated-films'
+  | 'animated-series'
+  | 'documentaries';
+
+export interface CategoryConfig {
+  id: MediaCategory;
+  label: string;
+  mediaType: MediaType;
+  badgeLabel: string;
+  baseDiscoverParams: Record<string, string>;
+  excludedGenreIds: number[];
+  minAcclaimedVotes: number;
+}
+
 export interface Movie {
   id: number;
   title: string;
@@ -8,6 +27,7 @@ export interface Movie {
   vote_average: number;
   vote_count?: number;
   genre_ids: number[];
+  media_type?: MediaType;
 }
 
 export interface MovieDetails extends Movie {
@@ -18,6 +38,9 @@ export interface MovieDetails extends Movie {
   budget?: number;
   revenue?: number;
   production_countries?: { name: string }[];
+  number_of_seasons?: number;
+  number_of_episodes?: number;
+  created_by?: { id: number; name: string; profile_path: string | null }[];
 }
 
 export interface Cast {

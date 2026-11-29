@@ -6,14 +6,15 @@
   --font-display: "Outfit", sans-serif;
   
   --color-brand-primary: #ffffff;
-  --color-brand-secondary: rgba(255, 255, 255, 0.4);
-  --color-brand-accent: #6366f1; /* Indigo-500 equivalent */
-  --color-brand-accent-rose: #f43f5e; /* Rose-500 equivalent */
+  --color-brand-secondary: rgba(255, 255, 255, 0.72);
+  --color-brand-accent: #818cf8; /* Indigo-400: 6.9:1 on #050505 */
+  --color-brand-accent-strong: #4f46e5; /* Indigo-600: 6.3:1 with white text */
+  --color-brand-accent-rose: #fb7185; /* Rose-400: 6.8:1 on #050505 */
 }
 
 @layer base {
   html, body {
-    @apply bg-[#050505] text-white font-sans antialiased selection:bg-brand-accent selection:text-white;
+    @apply bg-[#050505] text-white font-sans antialiased selection:bg-indigo-600 selection:text-white;
     overflow-x: clip;
     overflow-anchor: none;
     width: 100%;

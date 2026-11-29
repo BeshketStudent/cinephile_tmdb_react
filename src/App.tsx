@@ -1,14 +1,15 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Movie } from './types';
-import { movieService } from './services/movieService';
+import { MediaCategory, MediaType, Movie } from './types';
+import { getCategoryConfig, movieService } from './services/movieService';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import MovieCard from './components/MovieCard';
+import CategoryBar from './components/CategoryBar';
 import CustomDropdown from './components/ui/CustomDropdown';
 import HorizontalScroller from './components/ui/HorizontalScroller';
 import BrandLogo from './components/BrandLogo';
-import { AlertCircle, Heart } from 'lucide-react';
+import { AlertCircle, Bookmark } from 'lucide-react';
 import { useAuth } from './contexts/AuthContext';
 import { db } from './lib/firebase';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
@@ -18,7 +19,6 @@ const MovieDetails = lazy(() => import('./components/MovieDetails'));
 const PersonDetails = lazy(() => import('./components/PersonDetails'));
 const LoginModal = lazy(() => import('./components/LoginModal'));
 const ProfilePage = lazy(() => import('./components/ProfilePage'));
-
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
 const TermsOfService = lazy(() => import('./components/TermsOfService'));
 const AdvancedSearch = lazy(() => import('./components/AdvancedSearch'));
@@ -31,41 +31,67 @@ interface SelectedPerson {
   profile_path?: string | null;
 }
 
-function parseQueryParams(search: string): { movieId: number | null; personId: number | null } {
+function parseQueryParams(search: string): {
+  mediaId: number | null;
+  mediaType: MediaType;
+  personId: number | null;
+} {
   const params = new URLSearchParams(search);
   const movieRaw = params.get('movie');
+  const tvRaw = params.get('tv');
   const personRaw = params.get('person');
-  const movieId = movieRaw && /^\d+$/.test(movieRaw) ? Number(movieRaw) : null;
+
+  let mediaId: number | null = null;
+  let mediaType: MediaType = 'movie';
+
+  if (tvRaw && /^\d+$/.test(tvRaw)) {
+    mediaId = Number(tvRaw);
+    mediaType = 'tv';
+  } else if (movieRaw && /^\d+$/.test(movieRaw)) {
+    mediaId = Number(movieRaw);
+    mediaType = 'movie';
+  }
+
   const personId = personRaw && /^\d+$/.test(personRaw) ? Number(personRaw) : null;
-  return { movieId, personId };
+  return { mediaId, mediaType, personId };
 }
 
-function buildQueryUrl(movieId: number | null, personId: number | null): string {
+function buildQueryUrl(
+  mediaId: number | null,
+  mediaType: MediaType,
+  personId: number | null
+): string {
   const params = new URLSearchParams(window.location.search);
-  if (movieId !== null) {
-    params.set('movie', String(movieId));
-  } else {
-    params.delete('movie');
+  params.delete('movie');
+  params.delete('tv');
+
+  if (mediaId !== null) {
+    params.set(mediaType === 'tv' ? 'tv' : 'movie', String(mediaId));
   }
+
   if (personId !== null) {
     params.set('person', String(personId));
   } else {
     params.delete('person');
   }
+
   const qs = params.toString();
   return `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
 }
 
 export default function App() {
   const { user } = useAuth();
+  const [activeCategory, setActiveCategory] = useState<MediaCategory>('movies');
   const [trending, setTrending] = useState<Movie[]>([]);
   const [popular, setPopular] = useState<Movie[]>([]);
   const [topRated, setTopRated] = useState<Movie[]>([]);
-  const [genres, setGenres] = useState<{ id: number; name: string }[]>([]);
+  const [movieGenres, setMovieGenres] = useState<{ id: number; name: string }[]>([]);
+  const [tvGenres, setTvGenres] = useState<{ id: number; name: string }[]>([]);
   const [popularGenre, setPopularGenre] = useState<number | null>(null);
   const [topRatedGenre, setTopRatedGenre] = useState<number | null>(null);
   const [popularPage, setPopularPage] = useState(1);
   const [topRatedPage, setTopRatedPage] = useState(1);
+  const [loadingTrending, setLoadingTrending] = useState(true);
   const [loadingPopular, setLoadingPopular] = useState(false);
   const [loadingTopRated, setLoadingTopRated] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -78,10 +104,17 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const movieCacheRef = useRef<Map<number, Movie>>(new Map());
+  const mediaCacheRef = useRef<Map<string, Movie>>(new Map());
   const personCacheRef = useRef<Map<number, SelectedPerson>>(new Map());
   const selectedMovieRef = useRef<Movie | null>(null);
   const pushedCountRef = useRef(0);
+
+  const categoryConfig = getCategoryConfig(activeCategory);
+
+  const currentGenres = useMemo(() => {
+    const source = categoryConfig.mediaType === 'tv' ? tvGenres : movieGenres;
+    return source.filter((g) => !categoryConfig.excludedGenreIds.includes(g.id));
+  }, [categoryConfig, movieGenres, tvGenres]);
 
   useEffect(() => {
     selectedMovieRef.current = selectedMovie;
@@ -89,6 +122,7 @@ export default function App() {
 
   const toCleanMovie = useCallback((movie: Movie): Movie => ({
     id: movie.id,
+    media_type: movie.media_type || 'movie',
     title: movie.title,
     overview: movie.overview || '',
     poster_path: movie.poster_path || '',
@@ -100,27 +134,30 @@ export default function App() {
   }), []);
 
   const syncFromUrl = useCallback(() => {
-    const { movieId, personId } = parseQueryParams(window.location.search);
+    const { mediaId, mediaType, personId } = parseQueryParams(window.location.search);
 
-    if (movieId === null) {
+    if (mediaId === null) {
       setSelectedMovie(null);
       pushedCountRef.current = 0;
     } else {
-      const cachedMovie = movieCacheRef.current.get(movieId);
-      if (cachedMovie) {
-        setSelectedMovie(cachedMovie);
+      const cacheKey = `${mediaType}-${mediaId}`;
+      const cachedMedia = mediaCacheRef.current.get(cacheKey);
+      if (cachedMedia) {
+        setSelectedMovie(cachedMedia);
       } else {
         movieService
-          .getMovieDetails(movieId)
+          .getMediaDetails(mediaId, mediaType)
           .then((data) => {
             const clean = toCleanMovie(data);
-            movieCacheRef.current.set(clean.id, clean);
-            if (parseQueryParams(window.location.search).movieId === movieId) {
+            mediaCacheRef.current.set(cacheKey, clean);
+            const current = parseQueryParams(window.location.search);
+            if (current.mediaId === mediaId && current.mediaType === mediaType) {
               setSelectedMovie(clean);
             }
           })
           .catch(() => {
-            if (parseQueryParams(window.location.search).movieId === movieId) {
+            const current = parseQueryParams(window.location.search);
+            if (current.mediaId === mediaId && current.mediaType === mediaType) {
               setSelectedMovie(null);
             }
           });
@@ -149,17 +186,22 @@ export default function App() {
     if (!movie) {
       setSelectedPerson(null);
       setSelectedMovie(null);
-      window.history.replaceState(null, '', buildQueryUrl(null, null));
+      window.history.replaceState(null, '', buildQueryUrl(null, 'movie', null));
       pushedCountRef.current = 0;
       return;
     }
 
     const clean = toCleanMovie(movie);
-    movieCacheRef.current.set(clean.id, clean);
+    const mediaType = clean.media_type || 'movie';
+    mediaCacheRef.current.set(`${mediaType}-${clean.id}`, clean);
 
-    const { movieId, personId } = parseQueryParams(window.location.search);
-    if (movieId !== clean.id || personId !== null) {
-      window.history.pushState({ movieId: clean.id, personId: null }, '', buildQueryUrl(clean.id, null));
+    const { mediaId, mediaType: currentType, personId } = parseQueryParams(window.location.search);
+    if (mediaId !== clean.id || currentType !== mediaType || personId !== null) {
+      window.history.pushState(
+        { mediaId: clean.id, mediaType, personId: null },
+        '',
+        buildQueryUrl(clean.id, mediaType, null)
+      );
       pushedCountRef.current += 1;
     }
 
@@ -170,33 +212,34 @@ export default function App() {
   const closeMovie = useCallback(() => {
     setSelectedPerson(null);
     setSelectedMovie(null);
-    const { movieId, personId } = parseQueryParams(window.location.search);
-    if (movieId !== null || personId !== null) {
+    const { mediaId, personId } = parseQueryParams(window.location.search);
+    if (mediaId !== null || personId !== null) {
       if (pushedCountRef.current === 1) {
         pushedCountRef.current = 0;
         const beforeSearch = window.location.search;
         window.history.back();
         window.setTimeout(() => {
           if (window.location.search === beforeSearch) {
-            window.history.replaceState(null, '', buildQueryUrl(null, null));
+            window.history.replaceState(null, '', buildQueryUrl(null, 'movie', null));
           }
         }, 80);
       } else {
         pushedCountRef.current = 0;
-        window.history.replaceState(null, '', buildQueryUrl(null, null));
+        window.history.replaceState(null, '', buildQueryUrl(null, 'movie', null));
       }
     }
   }, []);
 
   const openPerson = useCallback((person: SelectedPerson) => {
     personCacheRef.current.set(person.id, person);
-    const currentMovieId = selectedMovieRef.current?.id ?? parseQueryParams(window.location.search).movieId;
-    const { personId } = parseQueryParams(window.location.search);
-    if (personId !== person.id) {
+    const parsed = parseQueryParams(window.location.search);
+    const currentMediaId = selectedMovieRef.current?.id ?? parsed.mediaId;
+    const currentMediaType: MediaType = selectedMovieRef.current?.media_type ?? parsed.mediaType;
+    if (parsed.personId !== person.id) {
       window.history.pushState(
-        { movieId: currentMovieId, personId: person.id },
+        { mediaId: currentMediaId, mediaType: currentMediaType, personId: person.id },
         '',
-        buildQueryUrl(currentMovieId, person.id)
+        buildQueryUrl(currentMediaId, currentMediaType, person.id)
       );
       pushedCountRef.current += 1;
     }
@@ -205,7 +248,7 @@ export default function App() {
 
   const closePerson = useCallback(() => {
     setSelectedPerson(null);
-    const { movieId, personId } = parseQueryParams(window.location.search);
+    const { mediaId, mediaType, personId } = parseQueryParams(window.location.search);
     if (personId !== null) {
       if (pushedCountRef.current > 0) {
         pushedCountRef.current = Math.max(0, pushedCountRef.current - 1);
@@ -213,26 +256,26 @@ export default function App() {
         window.history.back();
         window.setTimeout(() => {
           if (window.location.search === beforeSearch) {
-            window.history.replaceState(null, '', buildQueryUrl(movieId, null));
+            window.history.replaceState(null, '', buildQueryUrl(mediaId, mediaType, null));
           }
         }, 80);
       } else {
-        window.history.replaceState(null, '', buildQueryUrl(movieId, null));
+        window.history.replaceState(null, '', buildQueryUrl(mediaId, mediaType, null));
       }
     }
   }, []);
 
-  // ... initData ...
+  // Load genre lists once on mount
   useEffect(() => {
-    async function initData() {
+    async function initGenres() {
       try {
         setLoading(true);
-        const [trendingData, genreData] = await Promise.all([
-          movieService.getTrending(),
-          movieService.getGenres(),
+        const [movieGenreData, tvGenreData] = await Promise.all([
+          movieService.getGenres('movie'),
+          movieService.getGenres('tv'),
         ]);
-        setTrending(trendingData.results);
-        setGenres(genreData.genres);
+        setMovieGenres(movieGenreData.genres || []);
+        setTvGenres(tvGenreData.genres || []);
         setError(null);
       } catch (err) {
         console.error(err);
@@ -241,8 +284,49 @@ export default function App() {
         setLoading(false);
       }
     }
-    initData();
+    initGenres();
   }, []);
+
+  // Handle category switching cleanly
+  const handleCategoryChange = useCallback((category: MediaCategory) => {
+    setActiveCategory(category);
+    setPopularGenre(null);
+    setTopRatedGenre(null);
+    setPopularPage(1);
+    setTopRatedPage(1);
+  }, []);
+
+  // Fetch Trending for active category
+  useEffect(() => {
+    let active = true;
+    async function loadTrending() {
+      try {
+        setLoadingTrending(true);
+        const data = await movieService.getTrendingByCategory(activeCategory);
+        if (!active) return;
+        const items: Movie[] = data.results || [];
+        // Prefer an item with a backdrop for the Hero banner
+        const heroIdx = items.findIndex((item) => Boolean(item.backdrop_path));
+        if (heroIdx > 0) {
+          const [heroItem] = items.splice(heroIdx, 1);
+          items.unshift(heroItem);
+        }
+        setTrending(items);
+        setError(null);
+      } catch (err) {
+        console.error(err);
+        if (active) {
+          setError(err instanceof Error ? err.message : 'An error occurred while fetching data.');
+        }
+      } finally {
+        if (active) setLoadingTrending(false);
+      }
+    }
+    loadTrending();
+    return () => {
+      active = false;
+    };
+  }, [activeCategory]);
 
   // Prevent dual scrollbars when modals are open
   useEffect(() => {
@@ -259,80 +343,93 @@ export default function App() {
     };
   }, [selectedMovie, selectedPerson, showLogin]);
 
+  // Fetch Popular for active category + sub-genre
   useEffect(() => {
+    let active = true;
     async function updatePopular() {
       try {
         setLoadingPopular(true);
-        window.scrollBy({ left: 0 }); // prevent horizontal jump visually sometimes
-        let data;
-        if (popularGenre === null) {
-          data = await movieService.getPopular(popularPage);
-        } else {
-          data = await movieService.discoverMovies({ 
-            with_genres: popularGenre.toString(),
-            sort_by: 'popularity.desc',
-            page: popularPage.toString()
-          });
+        const extraParams: Record<string, string> = {
+          sort_by: 'popularity.desc',
+          page: popularPage.toString(),
+        };
+        if (popularGenre !== null) {
+          extraParams.with_genres = popularGenre.toString();
         }
-        
+        const data = await movieService.discoverByCategory(activeCategory, extraParams);
+        if (!active) return;
+
         if (popularPage === 1) {
-            setPopular(data.results);
+          setPopular(data.results || []);
         } else {
-            setPopular(prev => {
-                // Filter out duplicates (TMDB API sometimes returns duplicates across pages)
-                const existingIds = prev.map(m => m.id);
-                const newMovies = data.results.filter((m: Movie) => !existingIds.includes(m.id));
-                return [...prev, ...newMovies];
-            });
+          setPopular((prev) => {
+            const existingIds = new Set(prev.map((m) => `${m.media_type || 'movie'}-${m.id}`));
+            const newItems = (data.results || []).filter(
+              (m: Movie) => !existingIds.has(`${m.media_type || 'movie'}-${m.id}`)
+            );
+            return [...prev, ...newItems];
+          });
         }
       } catch (err) {
         console.error(err);
       } finally {
-        setLoadingPopular(false);
+        if (active) setLoadingPopular(false);
       }
     }
     updatePopular();
-  }, [popularGenre, popularPage]);
-
-  // Reset page when genre changes
-  useEffect(() => { setPopularPage(1); }, [popularGenre]);
+    return () => {
+      active = false;
+    };
+  }, [activeCategory, popularGenre, popularPage]);
 
   useEffect(() => {
+    setPopularPage(1);
+  }, [popularGenre]);
+
+  // Fetch Critically Acclaimed for active category + sub-genre
+  useEffect(() => {
+    let active = true;
     async function updateTopRated() {
       try {
         setLoadingTopRated(true);
-        let data;
-        if (topRatedGenre === null) {
-          data = await movieService.getTopRated(topRatedPage);
-        } else {
-          data = await movieService.discoverMovies({ 
-            with_genres: topRatedGenre.toString(),
-            sort_by: 'vote_average.desc',
-            'vote_count.gte': '500', // Ensure quality
-            page: topRatedPage.toString()
-          });
+        const cfg = getCategoryConfig(activeCategory);
+        const extraParams: Record<string, string> = {
+          sort_by: 'vote_average.desc',
+          'vote_count.gte': cfg.minAcclaimedVotes.toString(),
+          page: topRatedPage.toString(),
+        };
+        if (topRatedGenre !== null) {
+          extraParams.with_genres = topRatedGenre.toString();
         }
-        
+        const data = await movieService.discoverByCategory(activeCategory, extraParams);
+        if (!active) return;
+
         if (topRatedPage === 1) {
-            setTopRated(data.results);
+          setTopRated(data.results || []);
         } else {
-            setTopRated(prev => {
-                const existingIds = prev.map(m => m.id);
-                const newMovies = data.results.filter((m: Movie) => !existingIds.includes(m.id));
-                return [...prev, ...newMovies];
-            });
+          setTopRated((prev) => {
+            const existingIds = new Set(prev.map((m) => `${m.media_type || 'movie'}-${m.id}`));
+            const newItems = (data.results || []).filter(
+              (m: Movie) => !existingIds.has(`${m.media_type || 'movie'}-${m.id}`)
+            );
+            return [...prev, ...newItems];
+          });
         }
       } catch (err) {
         console.error(err);
       } finally {
-        setLoadingTopRated(false);
+        if (active) setLoadingTopRated(false);
       }
     }
     updateTopRated();
-  }, [topRatedGenre, topRatedPage]);
-  
-  // Reset page when genre changes
-  useEffect(() => { setTopRatedPage(1); }, [topRatedGenre]);
+    return () => {
+      active = false;
+    };
+  }, [activeCategory, topRatedGenre, topRatedPage]);
+
+  useEffect(() => {
+    setTopRatedPage(1);
+  }, [topRatedGenre]);
 
   // Listen to watchlist updates
   useEffect(() => {
@@ -348,8 +445,13 @@ export default function App() {
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const items: Movie[] = [];
-      snapshot.forEach((doc) => {
-        items.push(doc.data() as Movie);
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        items.push({
+          ...data,
+          media_type: data.media_type || 'movie',
+          genre_ids: data.genre_ids || [],
+        } as Movie);
       });
       setWatchlist(items);
     });
@@ -357,7 +459,6 @@ export default function App() {
     return () => unsubscribe();
   }, [user]);
 
-  // Using a ref to store the timeout to prevent excessive API calls
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
 
   const handleSearch = useCallback((queryStr: string) => {
@@ -365,65 +466,64 @@ export default function App() {
     if (searchTimeout) {
       clearTimeout(searchTimeout);
     }
-    
+
     if (!queryStr.trim()) {
       setSearchResults(null);
       return;
     }
 
     setCurrentView('home');
-    
+
     const newTimeout = setTimeout(async () => {
       try {
-        const data = await movieService.searchMovies(queryStr);
+        const data = await movieService.searchMulti(queryStr);
         setSearchResults(data.results);
       } catch (err) {
         console.error(err);
       }
-    }, 400); // 400ms debounce
-    
+    }, 400);
+
     setSearchTimeout(newTimeout);
   }, [searchTimeout]);
 
   if (error) {
-    // ... (Keep existing error screen)
     return (
       <div className="relative flex flex-col items-center justify-center min-h-screen bg-[#050505] text-white p-6 leading-relaxed overflow-hidden">
-        {/* Background Mesh Gradients */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden z-0">
           <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo" />
           <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose" />
         </div>
 
         <div className="relative z-10 flex flex-col items-center max-w-lg w-full">
-          <div className="w-20 h-20 bg-indigo-500/10 rounded-3xl flex items-center justify-center mb-8 border border-indigo-500/20 glass">
-            <AlertCircle className="w-10 h-10 text-indigo-400" />
+          <div className="w-20 h-20 bg-indigo-500/15 rounded-3xl flex items-center justify-center mb-8 border border-indigo-400/30 glass">
+            <AlertCircle className="w-10 h-10 text-indigo-300" />
           </div>
-          
-          <h2 className="text-3xl font-bold mb-4 font-display tracking-tight text-white/90">API Key Required</h2>
-          <p className="text-white/40 text-center mb-10 text-base">
+
+          <h2 className="text-3xl font-bold mb-4 font-display tracking-tight text-white">API Key Required</h2>
+          <p className="text-white/75 text-center mb-10 text-base">
             To explore the cinematic library, you need to provide a TMDB API Access Token.
           </p>
 
-          <div className="w-full p-8 glass rounded-3xl border-white/10 shadow-2xl">
-            <p className="font-bold text-indigo-400 mb-6 uppercase tracking-[0.2em] text-[10px]">Setup Guide</p>
+          <div className="w-full p-8 glass rounded-3xl border-white/15 shadow-2xl">
+            <p className="font-bold text-indigo-300 mb-6 uppercase tracking-[0.2em] text-xs">Setup Guide</p>
             <ol className="space-y-6 text-sm">
               <li className="flex gap-4">
-                <span className="flex-none w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-bold border border-indigo-500/30">1</span>
-                <p className="text-white/60">Go to <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:underline">TMDB API Settings</a> and get your API Key.</p>
+                <span className="flex-none w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">1</span>
+                <p className="text-white/80">Go to <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener noreferrer" className="text-indigo-300 hover:underline">TMDB API Settings</a> and get your API Key.</p>
               </li>
               <li className="flex gap-4">
-                <span className="flex-none w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-bold border border-indigo-500/30">2</span>
-                <p className="text-white/60">Open the <b>Secrets</b> panel (gear icon) in the AI Studio sidebar.</p>
+                <span className="flex-none w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">2</span>
+                <p className="text-white/80">Open the <b>Secrets</b> panel (gear icon) in the AI Studio sidebar.</p>
               </li>
               <li className="flex gap-4">
-                <span className="flex-none w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs font-bold border border-indigo-500/30">3</span>
-                <p className="text-white/60">Add a secret with name <code className="px-2 py-1 bg-white/5 rounded text-indigo-400 font-mono text-xs">VITE_TMDB_API_KEY</code> and paste your key.</p>
+                <span className="flex-none w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">3</span>
+                <p className="text-white/80">Add a secret with name <code className="px-2 py-1 bg-white/10 rounded text-indigo-300 font-mono text-xs">VITE_TMDB_API_KEY</code> and paste your key.</p>
               </li>
             </ol>
-            <button 
+            <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="w-full mt-10 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-indigo-600/20 active:scale-[0.98]"
+              className="w-full mt-10 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-indigo-600/20 active:scale-[0.98] cursor-pointer"
             >
               Refresh Application
             </button>
@@ -436,10 +536,7 @@ export default function App() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#050505] relative overflow-x-clip">
-        <Navbar 
-          onSearch={() => {}} 
-          onHome={() => {}} 
-        />
+        <Navbar onSearch={() => {}} onHome={() => {}} />
         <HeroSkeleton />
         <div className="relative z-10 px-6 lg:px-12 py-20 lg:-mt-20 space-y-28">
           <section>
@@ -462,16 +559,16 @@ export default function App() {
         <div className="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] mesh-indigo" />
         <div className="absolute bottom-[-50px] right-[-50px] w-[400px] h-[400px] mesh-rose" />
       </div>
-      
-      <Navbar 
+
+      <Navbar
         searchQuery={searchQuery}
         activeView={currentView}
-        onSearch={handleSearch} 
+        onSearch={handleSearch}
         onHome={() => {
           setSearchQuery('');
           setSearchResults(null);
           setCurrentView('home');
-        }} 
+        }}
         onWatchlistToggle={() => {
           setSearchQuery('');
           setSearchResults(null);
@@ -488,16 +585,25 @@ export default function App() {
           setSearchResults(null);
           setCurrentView(currentView === 'search' ? 'home' : 'search');
         }}
+        bottomBar={
+          currentView === 'home' && !searchResults ? (
+            <CategoryBar
+              activeCategory={activeCategory}
+              onChange={handleCategoryChange}
+              layoutId="home-category-indicator"
+            />
+          ) : undefined
+        }
       />
 
       <AnimatePresence mode="wait">
         {currentView === 'profile' ? (
           <div key="profile-view">
             <Suspense fallback={null}>
-              <ProfilePage 
+              <ProfilePage
                 watchlist={watchlist}
-                onSelectMovie={openMovie} 
-                onClose={() => setCurrentView('home')} 
+                onSelectMovie={openMovie}
+                onClose={() => setCurrentView('home')}
                 onOpenWatchlist={() => setCurrentView('watchlist')}
               />
             </Suspense>
@@ -512,15 +618,15 @@ export default function App() {
           >
             <div className="flex items-center justify-between gap-4 mb-8 sm:mb-12">
               <div className="flex items-center gap-3 sm:gap-4">
-                <div className="p-2.5 sm:p-3 bg-indigo-500/10 rounded-2xl border border-indigo-500/20">
-                  <Heart className="w-6 h-6 sm:w-8 sm:h-8 text-indigo-400 fill-indigo-400" />
+                <div className="p-2.5 sm:p-3 bg-indigo-500/15 rounded-2xl border border-indigo-400/30">
+                  <Bookmark className="w-6 h-6 sm:w-8 sm:h-8 text-indigo-400 fill-indigo-400" />
                 </div>
                 <div>
-                  <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter">
+                  <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter text-white">
                     My <span className="text-brand-accent italic">Watchlist</span>
                   </h2>
-                  <p className="text-white/30 text-xs font-bold uppercase tracking-widest mt-1">
-                    {watchlist.length} {watchlist.length === 1 ? 'movie' : 'movies'} saved
+                  <p className="text-white/65 text-xs font-bold uppercase tracking-widest mt-1">
+                    {watchlist.length} {watchlist.length === 1 ? 'title' : 'titles'} saved
                   </p>
                 </div>
               </div>
@@ -529,19 +635,25 @@ export default function App() {
             {watchlist.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
                 {watchlist.map((movie) => (
-                  <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
+                  <MovieCard
+                    key={`${movie.media_type || 'movie'}-${movie.id}`}
+                    movie={movie}
+                    onClick={openMovie}
+                    fullWidth
+                    showMediaType
+                  />
                 ))}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center py-28 sm:py-40 opacity-40 text-center">
-                <Heart className="w-16 h-16 mb-6 stroke-1" />
-                <p className="text-lg sm:text-xl font-light">Your watchlist is currently empty.</p>
-                <button 
+              <div className="flex flex-col items-center justify-center py-28 sm:py-40 text-center">
+                <Bookmark className="w-16 h-16 mb-6 stroke-1 text-white/35" />
+                <p className="text-lg sm:text-xl font-normal text-white/75">Your watchlist is currently empty.</p>
+                <button
                   type="button"
                   onClick={() => setCurrentView('home')}
-                  className="mt-6 text-indigo-400 hover:underline text-sm font-bold uppercase tracking-widest cursor-pointer"
+                  className="mt-6 text-indigo-300 hover:underline text-sm font-bold uppercase tracking-widest cursor-pointer"
                 >
-                  Discover Movies
+                  Discover Titles
                 </button>
               </div>
             )}
@@ -552,7 +664,13 @@ export default function App() {
           <Suspense fallback={null} key="terms"><TermsOfService /></Suspense>
         ) : currentView === 'search' ? (
           <Suspense fallback={null} key="search">
-            <AdvancedSearch onSelectMovie={openMovie} genres={genres} />
+            <AdvancedSearch
+              activeCategory={activeCategory}
+              onCategoryChange={handleCategoryChange}
+              onSelectMovie={openMovie}
+              movieGenres={movieGenres}
+              tvGenres={tvGenres}
+            />
           </Suspense>
         ) : searchResults ? (
           <motion.div
@@ -562,17 +680,23 @@ export default function App() {
             exit={{ opacity: 0, scale: 0.98 }}
             className="pt-24 sm:pt-32 px-4 sm:px-6 lg:px-12 pb-20 max-w-[1600px] mx-auto"
           >
-            <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter mb-8 sm:mb-12 flex items-center gap-3 sm:gap-4">
+            <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter mb-8 sm:mb-12 flex items-center gap-3 sm:gap-4 text-white">
               Search <span className="text-brand-accent italic">Results</span>
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
               {searchResults.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} onClick={openMovie} fullWidth />
+                <MovieCard
+                  key={`${movie.media_type || 'movie'}-${movie.id}`}
+                  movie={movie}
+                  onClick={openMovie}
+                  fullWidth
+                  showMediaType
+                />
               ))}
             </div>
             {searchResults.length === 0 && (
               <div className="text-center py-28 sm:py-40">
-                <p className="text-brand-secondary text-lg sm:text-xl font-light">No movies found matching your request.</p>
+                <p className="text-white/75 text-lg sm:text-xl font-normal">No titles found matching your request.</p>
               </div>
             )}
           </motion.div>
@@ -583,35 +707,40 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            {trending[0] && <Hero movie={trending[0]} onDetails={openMovie} />}
+            {loadingTrending && trending.length === 0 ? (
+              <HeroSkeleton />
+            ) : trending[0] ? (
+              <Hero movie={trending[0]} onDetails={openMovie} />
+            ) : null}
 
-            <div className="relative z-10 px-4 sm:px-6 lg:px-12 py-12 sm:py-20 lg:-mt-20 space-y-16 sm:space-y-28">
-              <Section 
-                title="Trending" 
-                subtitle="Now" 
-                movies={trending.slice(1)} 
-                onSelect={openMovie} 
+            <div className="relative z-10 px-4 sm:px-6 lg:px-12 py-12 sm:py-20 lg:-mt-16 space-y-16 sm:space-y-28">
+              <Section
+                title="Trending"
+                subtitle={categoryConfig.label}
+                movies={trending.slice(1)}
+                onSelect={openMovie}
+                isLoading={loadingTrending && trending.length === 0}
               />
-              <Section 
-                title="Popular" 
-                subtitle="Selection" 
-                movies={popular} 
-                onSelect={openMovie} 
-                genres={genres}
+              <Section
+                title="Popular"
+                subtitle={categoryConfig.label}
+                movies={popular}
+                onSelect={openMovie}
+                genres={currentGenres}
                 selectedGenre={popularGenre}
                 onGenreChange={setPopularGenre}
-                onLoadMore={() => setPopularPage(p => p + 1)}
+                onLoadMore={() => setPopularPage((p) => p + 1)}
                 isLoadingMore={loadingPopular}
               />
-              <Section 
-                title="Critically" 
-                subtitle="Acclaimed" 
-                movies={topRated} 
-                onSelect={openMovie} 
-                genres={genres}
+              <Section
+                title="Critically"
+                subtitle="Acclaimed"
+                movies={topRated}
+                onSelect={openMovie}
+                genres={currentGenres}
                 selectedGenre={topRatedGenre}
                 onGenreChange={setTopRatedGenre}
-                onLoadMore={() => setTopRatedPage(p => p + 1)}
+                onLoadMore={() => setTopRatedPage((p) => p + 1)}
                 isLoadingMore={loadingTopRated}
               />
             </div>
@@ -652,22 +781,22 @@ export default function App() {
         <LoginModal isOpen={showLogin} onClose={() => setShowLogin(false)} />
       </Suspense>
 
-      <footer className="mt-20 border-t border-white/5 py-12 px-6 lg:px-12 flex flex-col md:flex-row justify-between items-center gap-8">
+      <footer className="mt-20 border-t border-white/10 py-12 px-6 lg:px-12 flex flex-col md:flex-row justify-between items-center gap-8">
         <div className="flex flex-col items-center md:items-start gap-4">
           <div className="flex items-center gap-2.5">
             <BrandLogo className="w-7 h-7 rounded-lg" />
-            <span className="text-xl font-bold tracking-tighter uppercase font-display">
+            <span className="text-xl font-bold tracking-tighter uppercase font-display text-white">
               Ciné<span className="text-brand-accent">phile</span>
             </span>
           </div>
-          <p className="text-brand-secondary text-[10px] sm:text-xs font-medium tracking-widest uppercase">
+          <p className="text-brand-secondary text-xs font-medium tracking-widest uppercase text-center md:text-left">
             Powered by TMDB API • University Project Prototype
           </p>
         </div>
-        
-        <div className="flex flex-wrap justify-center gap-6 text-[10px] tracking-widest font-black uppercase text-brand-secondary">
-          <button onClick={() => setCurrentView('privacy')} className="hover:text-brand-accent transition-colors cursor-pointer">Privacy Policy</button>
-          <button onClick={() => setCurrentView('terms')} className="hover:text-brand-accent transition-colors cursor-pointer">Terms of Service</button>
+
+        <div className="flex flex-wrap justify-center gap-6 text-xs tracking-widest font-bold uppercase text-brand-secondary">
+          <button type="button" onClick={() => setCurrentView('privacy')} className="hover:text-white transition-colors cursor-pointer">Privacy Policy</button>
+          <button type="button" onClick={() => setCurrentView('terms')} className="hover:text-white transition-colors cursor-pointer">Terms of Service</button>
         </div>
       </footer>
     </div>
@@ -683,10 +812,22 @@ interface SectionProps {
   selectedGenre?: number | null;
   onGenreChange?: (id: number | null) => void;
   onLoadMore?: () => void;
+  isLoading?: boolean;
   isLoadingMore?: boolean;
 }
 
-function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onGenreChange, onLoadMore, isLoadingMore }: SectionProps) {
+function Section({
+  title,
+  subtitle,
+  movies,
+  onSelect,
+  genres,
+  selectedGenre,
+  onGenreChange,
+  onLoadMore,
+  isLoading,
+  isLoadingMore,
+}: SectionProps) {
   const sortedGenres = genres
     ? [...genres].sort((a, b) => a.name.localeCompare(b.name))
     : undefined;
@@ -694,18 +835,18 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
   return (
     <section>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-6 mb-6 sm:mb-12">
-        <div className="flex items-baseline gap-2.5 sm:gap-3">
-          <h2 className="text-2xl sm:text-3xl font-bold font-display uppercase tracking-tight">{title}</h2>
-          <span className="text-xs sm:text-sm font-medium italic text-brand-accent opacity-80 uppercase tracking-widest">{subtitle}</span>
+        <div className="flex flex-wrap items-baseline gap-2.5 sm:gap-3">
+          <h2 className="text-2xl sm:text-3xl font-bold font-display uppercase tracking-tight text-white">{title}</h2>
+          <span className="text-xs sm:text-sm font-semibold italic text-brand-accent uppercase tracking-widest">{subtitle}</span>
         </div>
 
         {sortedGenres && onGenreChange && (
           <div className="flex items-center gap-3 w-full sm:w-auto">
-            <CustomDropdown 
+            <CustomDropdown
               label="Filter By"
               options={[
                 { id: '', label: 'All Genres' },
-                ...sortedGenres.map(g => ({ id: g.id, label: g.name }))
+                ...sortedGenres.map((g) => ({ id: g.id, label: g.name })),
               ]}
               value={selectedGenre || ''}
               onChange={(val) => onGenreChange(val === '' ? null : val)}
@@ -714,26 +855,33 @@ function Section({ title, subtitle, movies, onSelect, genres, selectedGenre, onG
           </div>
         )}
       </div>
-      <HorizontalScroller
-        ariaLabel={`${title} ${subtitle}`}
-        className="gap-4 sm:gap-8 pb-10 px-1 sm:px-0"
-      >
-        {movies.map((movie) => (
-          <MovieCard key={movie.id} movie={movie} onClick={onSelect} />
-        ))}
-        {onLoadMore && movies.length > 0 && (
-          <div className="flex-none w-36 sm:w-44 md:w-52 flex items-center justify-center pt-8 pb-16">
-            <button 
-              onClick={onLoadMore}
-              disabled={isLoadingMore}
-              className="px-6 py-3 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 active:scale-95 transition-all flex flex-col items-center gap-2 group disabled:opacity-50 cursor-pointer"
-            >
-              <div className="w-8 h-8 rounded-full border-2 border-dashed border-white/40 group-hover:border-white/80 group-hover:rotate-180 transition-all duration-500" />
-              <span className="text-xs font-bold uppercase tracking-widest text-white/70 group-hover:text-white">{isLoadingMore ? 'Loading...' : 'Load More'}</span>
-            </button>
-          </div>
-        )}
-      </HorizontalScroller>
+      {isLoading ? (
+        <MovieListSkeleton />
+      ) : (
+        <HorizontalScroller
+          ariaLabel={`${title} ${subtitle}`}
+          className="gap-4 sm:gap-8 pb-10 px-1 sm:px-0"
+        >
+          {movies.map((movie) => (
+            <MovieCard key={`${movie.media_type || 'movie'}-${movie.id}`} movie={movie} onClick={onSelect} />
+          ))}
+          {onLoadMore && movies.length > 0 && (
+            <div className="flex-none w-36 sm:w-44 md:w-52 flex items-center justify-center pt-8 pb-16">
+              <button
+                type="button"
+                onClick={onLoadMore}
+                disabled={isLoadingMore}
+                className="px-6 py-3 rounded-full border border-white/25 bg-white/[0.07] hover:bg-white/15 active:scale-95 transition-all flex flex-col items-center gap-2 group disabled:opacity-50 cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-full border-2 border-dashed border-white/60 group-hover:border-white group-hover:rotate-180 transition-all duration-500" />
+                <span className="text-xs font-bold uppercase tracking-widest text-white/85 group-hover:text-white">
+                  {isLoadingMore ? 'Loading...' : 'Load More'}
+                </span>
+              </button>
+            </div>
+          )}
+        </HorizontalScroller>
+      )}
     </section>
   );
 }

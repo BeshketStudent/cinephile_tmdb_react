@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Star, Calendar, MapPin, Film, User, Clapperboard } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Movie, PersonDetails as PersonDetailsType, PersonMovieCredit } from '../types';
-import { movieService, getImageUrl } from '../services/movieService';
+import { movieService, getImageUrl, getMediaBadgeLabel } from '../services/movieService';
 import CustomDropdown from './ui/CustomDropdown';
 
 interface PersonDetailsProps {
@@ -14,6 +14,7 @@ interface PersonDetailsProps {
 }
 
 type CreditTab = 'cast' | 'crew';
+type MediaFilter = 'all' | 'movie' | 'tv';
 type SortOption = 'popularity' | 'rating' | 'newest';
 
 function calculateAge(birthday: string, deathday?: string | null): number | null {
@@ -41,6 +42,7 @@ export default function PersonDetails({
   const [castCredits, setCastCredits] = useState<PersonMovieCredit[]>([]);
   const [crewCredits, setCrewCredits] = useState<PersonMovieCredit[]>([]);
   const [activeTab, setActiveTab] = useState<CreditTab>('cast');
+  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('popularity');
   const [bioExpanded, setBioExpanded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -60,41 +62,42 @@ export default function PersonDetails({
     containerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
     setIsScrolled(false);
     setBioExpanded(false);
+    setMediaFilter('all');
     setLoading(true);
 
     Promise.all([
       movieService.getPersonDetails(personId),
-      movieService.getPersonMovieCredits(personId),
+      movieService.getPersonCombinedCredits(personId),
     ])
       .then(([personData, creditsData]) => {
         if (!active) return;
 
         setPerson(personData);
 
-        // Deduplicate acting credits by movie id and combine character names
-        const castMap = new Map<number, PersonMovieCredit>();
+        const castMap = new Map<string, PersonMovieCredit>();
         (creditsData.cast || []).forEach((credit: PersonMovieCredit) => {
-          const existing = castMap.get(credit.id);
+          const key = `${credit.media_type || 'movie'}-${credit.id}`;
+          const existing = castMap.get(key);
           if (existing) {
             if (credit.character && existing.character && !existing.character.includes(credit.character)) {
               existing.character = `${existing.character} / ${credit.character}`;
             }
           } else {
-            castMap.set(credit.id, { ...credit });
+            castMap.set(key, { ...credit });
           }
         });
         const uniqueCast = Array.from(castMap.values());
 
-        // Deduplicate crew credits by movie id and combine jobs
-        const crewMap = new Map<number, PersonMovieCredit>();
+        const crewMap = new Map<string, PersonMovieCredit>();
         (creditsData.crew || []).forEach((credit: PersonMovieCredit) => {
-          const existing = crewMap.get(credit.id);
+          const key = `${credit.media_type || 'movie'}-${credit.id}`;
+          const existing = crewMap.get(key);
           if (existing) {
             if (credit.job && existing.job && !existing.job.includes(credit.job)) {
               existing.job = `${existing.job}, ${credit.job}`;
             }
           } else {
-            crewMap.set(credit.id, { ...credit });
+            crewMap.set(key, { ...credit });
           }
         });
         const uniqueCrew = Array.from(crewMap.values());
@@ -102,7 +105,6 @@ export default function PersonDetails({
         setCastCredits(uniqueCast);
         setCrewCredits(uniqueCrew);
 
-        // Default to Crew tab for non-actors (e.g. Directors/Writers) if they have crew credits
         if (personData.known_for_department !== 'Acting' && uniqueCrew.length > 0) {
           setActiveTab('crew');
         } else if (uniqueCast.length > 0) {
@@ -124,10 +126,12 @@ export default function PersonDetails({
   }, [personId]);
 
   const sortedCredits = useMemo(() => {
-    const list = [...(activeTab === 'cast' ? castCredits : crewCredits)];
+    let list = [...(activeTab === 'cast' ? castCredits : crewCredits)];
+    if (mediaFilter !== 'all') {
+      list = list.filter((c) => (c.media_type || 'movie') === mediaFilter);
+    }
     list.sort((a, b) => {
       if (sortBy === 'rating') {
-        // Favor rated films with meaningful vote count over 1-vote 10.0 entries
         const scoreA = (a.vote_count || 0) >= 20 ? a.vote_average || 0 : (a.vote_average || 0) * 0.5;
         const scoreB = (b.vote_count || 0) >= 20 ? b.vote_average || 0 : (b.vote_average || 0) * 0.5;
         return scoreB - scoreA;
@@ -140,7 +144,7 @@ export default function PersonDetails({
       return (b.popularity || 0) - (a.popularity || 0);
     });
     return list;
-  }, [activeTab, castCredits, crewCredits, sortBy]);
+  }, [activeTab, castCredits, crewCredits, mediaFilter, sortBy]);
 
   const displayName = person?.name || initialName || 'Loading...';
   const profilePath = person?.profile_path ?? initialProfilePath ?? null;
@@ -167,7 +171,7 @@ export default function PersonDetails({
       <header
         className={`sticky top-0 z-40 flex items-center justify-between gap-4 px-4 sm:px-8 py-4 transition-all duration-300 ${
           isScrolled
-            ? 'bg-[#050505]/90 backdrop-blur-xl border-b border-white/10 shadow-lg shadow-black/40'
+            ? 'bg-[#050505]/95 backdrop-blur-xl border-b border-white/15 shadow-lg shadow-black/40'
             : 'bg-gradient-to-b from-[#050505]/90 via-[#050505]/40 to-transparent'
         }`}
       >
@@ -176,12 +180,12 @@ export default function PersonDetails({
             type="button"
             onClick={onClose}
             aria-label="Close person details"
-            className="p-2.5 rounded-full bg-white/10 backdrop-blur-xl border border-white/15 hover:bg-white/20 text-white transition-all cursor-pointer shrink-0"
+            className="p-2.5 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 hover:bg-white/25 text-white transition-all cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
           <span
-            className={`text-sm sm:text-base font-bold font-display tracking-tight text-white/90 truncate transition-opacity duration-300 ${
+            className={`text-sm sm:text-base font-bold font-display tracking-tight text-white truncate transition-opacity duration-300 ${
               isScrolled ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
@@ -189,7 +193,7 @@ export default function PersonDetails({
           </span>
         </div>
 
-        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/40 hidden sm:inline">
+        <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/65 hidden sm:inline">
           Filmography &amp; Credits
         </span>
       </header>
@@ -207,7 +211,7 @@ export default function PersonDetails({
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center bg-white/5 text-white/25 gap-3">
+                <div className="w-full h-full flex flex-col items-center justify-center bg-white/5 text-white/50 gap-3">
                   <User className="w-16 h-16 stroke-1" />
                   <span className="text-xs uppercase tracking-widest">No Portrait</span>
                 </div>
@@ -218,18 +222,18 @@ export default function PersonDetails({
           <div className="md:col-span-8 lg:col-span-9 space-y-5 sm:space-y-6">
             <div>
               {person?.known_for_department && (
-                <span className="inline-flex items-center gap-1.5 text-indigo-400 font-bold uppercase tracking-[0.2em] text-[10px] bg-indigo-500/10 px-3 py-1 rounded-full border border-indigo-500/20 mb-3 sm:mb-4">
+                <span className="inline-flex items-center gap-1.5 text-indigo-300 font-bold uppercase tracking-[0.18em] text-[11px] bg-indigo-500/15 px-3 py-1 rounded-full border border-indigo-400/30 mb-3 sm:mb-4">
                   <Clapperboard className="w-3 h-3" />
                   {person.known_for_department}
                 </span>
               )}
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold font-display tracking-tighter text-white/95">
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold font-display tracking-tighter text-white">
                 {displayName}
               </h1>
             </div>
 
             {!loading && (
-              <div className="flex flex-wrap gap-6 text-sm text-white/60">
+              <div className="flex flex-wrap gap-6 text-sm text-white/80">
                 {person?.birthday && (
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-indigo-400 shrink-0" />
@@ -250,30 +254,30 @@ export default function PersonDetails({
             )}
 
             <div className="space-y-2">
-              <h2 className="text-xs uppercase tracking-[0.3em] text-white/40 font-bold">Biography</h2>
+              <h2 className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Biography</h2>
               {loading ? (
                 <div className="space-y-3 pt-1">
-                  <div className="h-4 bg-white/5 rounded w-full animate-pulse" />
-                  <div className="h-4 bg-white/5 rounded w-5/6 animate-pulse" />
-                  <div className="h-4 bg-white/5 rounded w-2/3 animate-pulse" />
+                  <div className="h-4 bg-white/10 rounded w-full animate-pulse" />
+                  <div className="h-4 bg-white/10 rounded w-5/6 animate-pulse" />
+                  <div className="h-4 bg-white/10 rounded w-2/3 animate-pulse" />
                 </div>
               ) : biography ? (
                 <div>
-                  <p className="text-base leading-relaxed text-white/75 whitespace-pre-line">
+                  <p className="text-base leading-relaxed text-white/85 whitespace-pre-line">
                     {isLongBio && !bioExpanded ? `${biography.slice(0, 420)}...` : biography}
                   </p>
                   {isLongBio && (
                     <button
                       type="button"
                       onClick={() => setBioExpanded((prev) => !prev)}
-                      className="mt-3 text-xs font-bold uppercase tracking-widest text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
+                      className="mt-3 text-xs font-bold uppercase tracking-widest text-indigo-300 hover:text-indigo-200 transition-colors cursor-pointer"
                     >
                       {bioExpanded ? 'Show Less' : 'Read Full Biography'}
                     </button>
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-white/40 italic">
+                <p className="text-sm text-white/65 italic">
                   No biography is available for {displayName}.
                 </p>
               )}
@@ -282,10 +286,10 @@ export default function PersonDetails({
         </div>
 
         {/* Filmography Section */}
-        <section className="space-y-8 border-t border-white/10 pt-10">
+        <section className="space-y-8 border-t border-white/15 pt-10">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
             <div className="space-y-4">
-              <h2 className="text-2xl sm:text-3xl font-bold font-display uppercase tracking-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold font-display uppercase tracking-tight text-white">
                 Filmography
               </h2>
               <div className="flex flex-wrap gap-2">
@@ -295,8 +299,8 @@ export default function PersonDetails({
                     onClick={() => setActiveTab('cast')}
                     className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all border cursor-pointer ${
                       activeTab === 'cast'
-                        ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-300'
-                        : 'bg-white/5 border-white/10 text-white/50 hover:text-white hover:bg-white/10'
+                        ? 'bg-indigo-600 border-indigo-400/60 text-white'
+                        : 'bg-white/[0.07] border-white/15 text-white/80 hover:text-white hover:bg-white/15'
                     }`}
                   >
                     Acting ({castCredits.length})
@@ -308,13 +312,30 @@ export default function PersonDetails({
                     onClick={() => setActiveTab('crew')}
                     className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-widest transition-all border cursor-pointer ${
                       activeTab === 'crew'
-                        ? 'bg-rose-500/20 border-rose-500/40 text-rose-300'
-                        : 'bg-white/5 border-white/10 text-white/50 hover:text-white hover:bg-white/10'
+                        ? 'bg-rose-600 border-rose-400/60 text-white'
+                        : 'bg-white/[0.07] border-white/15 text-white/80 hover:text-white hover:bg-white/15'
                     }`}
                   >
                     Directing &amp; Crew ({crewCredits.length})
                   </button>
                 )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['all', 'movie', 'tv'] as MediaFilter[]).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setMediaFilter(type)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
+                      mediaFilter === type
+                        ? 'bg-white/20 border-white/30 text-white'
+                        : 'bg-white/[0.05] border-white/10 text-white/75 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {type === 'all' ? 'All Titles' : type === 'movie' ? 'Movies' : 'TV Series'}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -346,14 +367,16 @@ export default function PersonDetails({
               {sortedCredits.map((credit) => {
                 const roleLabel = activeTab === 'cast' ? credit.character : credit.job;
                 const year = credit.release_date ? credit.release_date.split('-')[0] : 'TBA';
+                const badge = getMediaBadgeLabel(credit);
 
                 return (
                   <button
-                    key={`${activeTab}-${credit.id}`}
+                    key={`${activeTab}-${credit.media_type || 'movie'}-${credit.id}`}
                     type="button"
                     onClick={() =>
                       onSelectMovie({
                         id: credit.id,
+                        media_type: credit.media_type || 'movie',
                         title: credit.title,
                         overview: credit.overview || '',
                         poster_path: credit.poster_path || '',
@@ -376,32 +399,34 @@ export default function PersonDetails({
                           loading="lazy"
                         />
                       ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-white/5 text-white/25 p-4 text-center gap-2">
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-white/5 text-white/60 p-4 text-center gap-2">
                           <Film className="w-8 h-8" />
                           <span className="text-xs line-clamp-2">{credit.title}</span>
                         </div>
                       )}
                       {credit.vote_average > 0 && credit.vote_count !== 0 ? (
-                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 rounded-lg bg-black/70 backdrop-blur-md border border-white/10">
+                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/15">
                           <Star className="w-3 h-3 text-indigo-400 fill-indigo-400" />
-                          <span className="text-[11px] font-bold text-white/90">
+                          <span className="text-[11px] font-bold text-white">
                             {credit.vote_average.toFixed(1)}
                           </span>
                         </div>
                       ) : (
-                        <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg bg-black/70 backdrop-blur-md border border-white/10">
-                          <span className="text-[10px] font-medium text-white/60">No ratings</span>
+                        <div className="absolute top-2.5 right-2.5 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/15">
+                          <span className="text-[10px] font-medium text-white/80">No ratings</span>
                         </div>
                       )}
                     </div>
 
                     <div className="mt-3 space-y-0.5">
-                      <h3 className="text-sm font-semibold text-white/90 truncate group-hover:text-indigo-400 transition-colors">
+                      <h3 className="text-sm font-semibold text-white/95 truncate group-hover:text-indigo-300 transition-colors">
                         {credit.title}
                       </h3>
-                      <p className="text-[11px] text-white/40">{year}</p>
+                      <p className="text-xs text-white/70 truncate">
+                        {year} &bull; {badge}
+                      </p>
                       {roleLabel && (
-                        <p className="text-[11px] text-white/55 truncate italic">
+                        <p className="text-xs text-white/75 truncate italic">
                           {activeTab === 'cast' ? `as ${roleLabel}` : roleLabel}
                         </p>
                       )}
@@ -411,8 +436,8 @@ export default function PersonDetails({
               })}
             </div>
           ) : (
-            <div className="py-20 text-center text-white/40">
-              No movie credits found for this category.
+            <div className="py-20 text-center text-white/70">
+              No credits found for this filter.
             </div>
           )}
         </section>
@@ -420,3 +445,4 @@ export default function PersonDetails({
     </motion.div>
   );
 }
+
