@@ -3,6 +3,7 @@ import { Play, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Movie } from '../types';
 import { getImageUrl, getMediaBadgeLabel, movieService } from '../services/movieService';
+import { getCinemaPalette } from './ui/PosterArtwork';
 
 interface HeroProps {
   movie: Movie;
@@ -73,12 +74,23 @@ export default function Hero({ movie, onDetails }: HeroProps) {
       <section className="relative min-h-[76vh] sm:min-h-[82vh] h-auto w-full overflow-hidden flex items-end pb-14 sm:pb-24 px-4 sm:px-6 lg:px-12 pt-36 sm:pt-40">
         {/* Background Image with Contrast Scrim */}
         <div className="absolute inset-0 z-0">
-          <img
-            src={getImageUrl(movie.backdrop_path)}
-            alt={movie.title}
-            className="w-full h-full object-cover"
-            referrerPolicy="no-referrer"
-          />
+          {movie.backdrop_path ? (
+            <img
+              src={getImageUrl(movie.backdrop_path)}
+              alt={movie.title}
+              className="w-full h-full object-cover"
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className={`relative w-full h-full bg-gradient-to-br ${getCinemaPalette(movie.title).bg}`}>
+              <div
+                className={`pointer-events-none absolute -top-24 right-1/4 w-[38rem] h-[38rem] rounded-full blur-[130px] ${getCinemaPalette(movie.title).glowTop}`}
+              />
+              <div
+                className={`pointer-events-none absolute bottom-0 left-1/4 w-[30rem] h-[30rem] rounded-full blur-[130px] ${getCinemaPalette(movie.title).glowBottom}`}
+              />
+            </div>
+          )}
           <div className="absolute inset-0 bg-gradient-to-r from-[#050505]/95 via-black/65 sm:via-black/50 to-transparent" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/50 sm:via-black/20 to-black/30" />
         </div>

@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { db } from '../lib/firebase';
 import { doc, getDoc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import HorizontalScroller from './ui/HorizontalScroller';
+import PosterArtwork, { getCinemaPalette } from './ui/PosterArtwork';
 
 interface PersonSummary {
   id: number;
@@ -326,13 +327,24 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
       </header>
 
       {/* Background Header */}
-      <div className="relative -mt-[74px] h-[40vh] md:h-[65vh] w-full">
-        <img
-          src={getImageUrl(movie.backdrop_path)}
-          alt={movie.title}
-          className="w-full h-full object-cover"
-          referrerPolicy="no-referrer"
-        />
+      <div className="relative -mt-[74px] h-[40vh] md:h-[65vh] w-full overflow-hidden">
+        {movie.backdrop_path ? (
+          <img
+            src={getImageUrl(movie.backdrop_path)}
+            alt={movie.title}
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div className={`relative w-full h-full bg-gradient-to-br ${getCinemaPalette(movie.title).bg}`}>
+            <div
+              className={`pointer-events-none absolute -top-20 left-1/4 w-[36rem] h-[36rem] rounded-full blur-[120px] ${getCinemaPalette(movie.title).glowTop}`}
+            />
+            <div
+              className={`pointer-events-none absolute bottom-0 right-1/4 w-[28rem] h-[28rem] rounded-full blur-[120px] ${getCinemaPalette(movie.title).glowBottom}`}
+            />
+          </div>
+        )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#050505] via-black/45 to-transparent" />
       </div>
 
@@ -346,11 +358,13 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
               transition={{ delay: 0.2 }}
               className="aspect-[2/3] rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/20 ring-1 ring-white/10"
             >
-              <img
-                src={getImageUrl(movie.poster_path, 'w780')}
-                alt={movie.title}
-                className="w-full h-full object-cover"
-                referrerPolicy="no-referrer"
+              <PosterArtwork
+                posterPath={movie.poster_path}
+                title={movie.title}
+                year={movie.release_date ? movie.release_date.split('-')[0] : 'TBA'}
+                badgeLabel={badgeLabel}
+                size="w780"
+                variant="detail"
               />
             </motion.div>
           </div>
@@ -651,11 +665,12 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
                   onClick={() => onSelectMovie(m)}
                 >
                   <div className="aspect-[2/3] rounded-xl overflow-hidden border border-white/15 mb-3 shadow-lg group-hover:border-white/30 transition-colors">
-                    <img
-                      src={getImageUrl(m.poster_path, 'w342')}
-                      alt={m.title}
-                      className="w-full h-full object-cover"
-                      referrerPolicy="no-referrer"
+                    <PosterArtwork
+                      posterPath={m.poster_path}
+                      title={m.title}
+                      year={m.release_date ? m.release_date.split('-')[0] : 'TBA'}
+                      badgeLabel={getMediaBadgeLabel(m)}
+                      size="w342"
                     />
                   </div>
                   <p className="text-xs font-medium text-white/90 group-hover:text-indigo-300 transition-colors line-clamp-1 text-center">{m.title}</p>

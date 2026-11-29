@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { Movie, PersonDetails as PersonDetailsType, PersonMovieCredit } from '../types';
 import { movieService, getImageUrl, getMediaBadgeLabel } from '../services/movieService';
 import CustomDropdown from './ui/CustomDropdown';
+import PosterArtwork from './ui/PosterArtwork';
 
 interface PersonDetailsProps {
   personId: number;
@@ -390,20 +391,16 @@ export default function PersonDetails({
                     className="group text-left flex flex-col focus:outline-none cursor-pointer"
                   >
                     <div className="relative aspect-[2/3] w-full overflow-hidden rounded-2xl glass-card shadow-lg transition-all duration-300 group-hover:border-white/30 group-hover:-translate-y-1">
-                      {credit.poster_path ? (
-                        <img
-                          src={getImageUrl(credit.poster_path, 'w342')}
-                          alt={credit.title}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          referrerPolicy="no-referrer"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-white/5 text-white/60 p-4 text-center gap-2">
-                          <Film className="w-8 h-8" />
-                          <span className="text-xs line-clamp-2">{credit.title}</span>
-                        </div>
-                      )}
+                      <PosterArtwork
+                        posterPath={credit.poster_path}
+                        title={credit.title}
+                        year={credit.release_date ? credit.release_date.split('-')[0] : 'TBA'}
+                        badgeLabel={getMediaBadgeLabel(credit)}
+                        size="w342"
+                        loading="lazy"
+                        className="transition-transform duration-500 group-hover:scale-105"
+                        imgClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
                       {credit.vote_average > 0 && credit.vote_count !== 0 ? (
                         <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/15">
                           <Star className="w-3 h-3 text-indigo-400 fill-indigo-400" />

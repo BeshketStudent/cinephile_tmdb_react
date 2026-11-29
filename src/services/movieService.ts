@@ -85,7 +85,7 @@ export function getMediaDocId(id: number, mediaType: MediaType = 'movie'): strin
 }
 
 export const getImageUrl = (path: string, size: string = 'original') =>
-  path ? `${IMAGE_BASE_URL}/${size}${path}` : 'https://via.placeholder.com/500x750?text=No+Poster';
+  path ? `${IMAGE_BASE_URL}/${size}${path}` : '';
 
 export function normalizeMediaItem(raw: any, fallbackMediaType: MediaType = 'movie'): Movie {
   const mediaType: MediaType =

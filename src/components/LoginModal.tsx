@@ -116,13 +116,13 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#0a0a0a] border border-white/10 shadow-2xl"
+            className="relative w-full max-w-md overflow-hidden rounded-3xl bg-[#0a0a0a] border border-white/10 shadow-2xl"
           >
             {/* Background Accent */}
             <div className="pointer-events-none absolute -top-24 -left-24 w-48 h-48 bg-indigo-500/20 blur-[80px] rounded-full" />
             <div className="pointer-events-none absolute -bottom-24 -right-24 w-48 h-48 bg-rose-500/20 blur-[80px] rounded-full" />
 
-            <div className="relative p-5 sm:p-8">
+            <div className="relative p-5 sm:p-8 max-h-[90dvh] overflow-y-auto no-scrollbar">
               <div className="flex items-center justify-between mb-6 sm:mb-8">
                 <div>
                   <h2 className="text-2xl sm:text-3xl font-bold font-display tracking-tight text-white">
@@ -155,7 +155,8 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
                     <input
                       required
                       type="text"
-                      placeholder="Full Name"
+                      placeholder="Username"
+                      aria-label="Username"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className="w-full pl-12 pr-4 py-3.5 text-white bg-white/[0.07] border border-white/15 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-400/50 focus:border-indigo-400 transition-all text-sm placeholder:text-white/55"
