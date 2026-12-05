@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { CategoryConfig, MediaCategory, MediaType, Movie } from '../types';
+import { CategoryConfig, MediaCategory, MediaType, Movie, PersonSearchResult } from '../types';
 
 const BASE_URL = 'https://api.themoviedb.org/3';
 const IMAGE_BASE_URL = 'https://image.tmdb.org/t/p';
@@ -268,11 +268,54 @@ export const movieService = {
   getMovieVideos: (id: number) => tmdbRequest(`/movie/${id}/videos`),
 
   searchMulti: async (query: string, page = 1) => {
-    const data = await tmdbRequest('/search/multi', { query, page: page.toString() });
-    const filtered = (data.results || [])
+    const [multiData, personData] = await Promise.all([
+      tmdbRequest('/search/multi', { query, page: page.toString() }),
+      tmdbRequest('/search/person', { query, page: page.toString() }).catch(() => ({ results: [] })),
+    ]);
+
+    const multiResults = multiData.results || [];
+    const firstItem = multiResults[0];
+    const topResultType: 'title' | 'person' =
+      firstItem?.media_type === 'person' ? 'person' : 'title';
+
+    const titles: Movie[] = multiResults
       .filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv')
       .map((item: any) => normalizeMediaItem(item, item.media_type));
-    return { ...data, results: filtered };
+
+    const normalizePerson = (raw: any): PersonSearchResult => ({
+      id: raw.id,
+      name: raw.name || 'Unknown',
+      profile_path: raw.profile_path || null,
+      known_for_department: raw.known_for_department || 'Film & TV',
+      popularity: typeof raw.popularity === 'number' ? raw.popularity : 0,
+      known_for: Array.isArray(raw.known_for)
+        ? raw.known_for
+            .map((k: any) => k.title || k.name)
+            .filter(Boolean)
+            .slice(0, 2)
+        : [],
+    });
+
+    const peopleMap = new Map<number, PersonSearchResult>();
+    for (const item of multiResults) {
+      if (item.media_type === 'person' && !peopleMap.has(item.id)) {
+        peopleMap.set(item.id, normalizePerson(item));
+      }
+    }
+    for (const item of personData.results || []) {
+      if (!peopleMap.has(item.id)) {
+        peopleMap.set(item.id, normalizePerson(item));
+      }
+    }
+
+    const people = Array.from(peopleMap.values());
+
+    return {
+      ...multiData,
+      results: titles,
+      people,
+      topResultType,
+    };
   },
 
   searchMovies: async (query: string, page = 1) => movieService.searchMulti(query, page),

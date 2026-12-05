@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { MediaCategory, MediaType, Movie } from './types';
+import { MediaCategory, MediaType, Movie, PersonSearchResult } from './types';
 import { getCategoryConfig, movieService } from './services/movieService';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import MovieCard from './components/MovieCard';
+import PersonSearchCard from './components/PersonSearchCard';
 import CategoryBar from './components/CategoryBar';
 import CustomDropdown from './components/ui/CustomDropdown';
 import HorizontalScroller from './components/ui/HorizontalScroller';
@@ -95,7 +96,12 @@ export default function App() {
   const [loadingPopular, setLoadingPopular] = useState(false);
   const [loadingTopRated, setLoadingTopRated] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Movie[] | null>(null);
+  const [searchResults, setSearchResults] = useState<{
+    titles: Movie[];
+    people: PersonSearchResult[];
+    topResultType: 'title' | 'person';
+  } | null>(null);
+  const [searchTab, setSearchTab] = useState<'all' | 'titles' | 'people'>('all');
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<SelectedPerson | null>(null);
   const [watchlist, setWatchlist] = useState<Movie[]>([]);
@@ -108,6 +114,8 @@ export default function App() {
   const personCacheRef = useRef<Map<number, SelectedPerson>>(new Map());
   const selectedMovieRef = useRef<Movie | null>(null);
   const pushedCountRef = useRef(0);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   const categoryConfig = getCategoryConfig(activeCategory);
 
@@ -459,32 +467,37 @@ export default function App() {
     return () => unsubscribe();
   }, [user]);
 
-  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
-
   const handleSearch = useCallback((queryStr: string) => {
     setSearchQuery(queryStr);
-    if (searchTimeout) {
-      clearTimeout(searchTimeout);
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
     }
 
     if (!queryStr.trim()) {
+      searchRequestIdRef.current += 1;
       setSearchResults(null);
+      setSearchTab('all');
       return;
     }
 
     setCurrentView('home');
+    const requestId = ++searchRequestIdRef.current;
 
-    const newTimeout = setTimeout(async () => {
+    searchTimeoutRef.current = setTimeout(async () => {
       try {
-        const data = await movieService.searchMulti(queryStr);
-        setSearchResults(data.results);
+        const data = await movieService.searchMulti(queryStr.trim());
+        if (requestId !== searchRequestIdRef.current) return;
+        setSearchResults({
+          titles: data.results || [],
+          people: data.people || [],
+          topResultType: data.topResultType || 'title',
+        });
+        setSearchTab('all');
       } catch (err) {
         console.error(err);
       }
-    }, 400);
-
-    setSearchTimeout(newTimeout);
-  }, [searchTimeout]);
+    }, 350);
+  }, []);
 
   if (error) {
     return (
@@ -680,25 +693,128 @@ export default function App() {
             exit={{ opacity: 0, scale: 0.98 }}
             className="pt-24 sm:pt-32 px-4 sm:px-6 lg:px-12 pb-20 max-w-[1600px] mx-auto"
           >
-            <h2 className="text-2xl sm:text-4xl font-bold font-display uppercase tracking-tighter mb-8 sm:mb-12 flex items-center gap-3 sm:gap-4 text-white">
-              Search <span className="text-brand-accent italic">Results</span>
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
-              {searchResults.map((movie) => (
-                <MovieCard
-                  key={`${movie.media_type || 'movie'}-${movie.id}`}
-                  movie={movie}
-                  onClick={openMovie}
-                  fullWidth
-                  showMediaType
-                />
-              ))}
-            </div>
-            {searchResults.length === 0 && (
-              <div className="text-center py-28 sm:py-40">
-                <p className="text-white/75 text-lg sm:text-xl font-normal">No titles found matching your request.</p>
+            <div className="mb-8 sm:mb-10 space-y-4">
+              <h2 className="text-2xl sm:text-4xl font-bold font-display tracking-tight text-white">
+                Search <span className="text-white/65 font-normal">Results</span>
+              </h2>
+
+              <div
+                role="tablist"
+                aria-label="Filter search results"
+                className="flex items-center gap-6 sm:gap-8 border-b border-white/10 overflow-x-auto no-scrollbar"
+              >
+                {(
+                  [
+                    {
+                      id: 'all',
+                      label: 'All',
+                      count: searchResults.titles.length + searchResults.people.length,
+                    },
+                    { id: 'titles', label: 'Movies & Series', count: searchResults.titles.length },
+                    { id: 'people', label: 'Cast & Crew', count: searchResults.people.length },
+                  ] as const
+                ).map((tab) => {
+                  const isActive = searchTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setSearchTab(tab.id)}
+                      className={`relative shrink-0 whitespace-nowrap py-3 text-[13px] sm:text-sm tracking-[0.01em] transition-colors cursor-pointer focus:outline-none focus-visible:text-white ${
+                        isActive ? 'text-white font-semibold' : 'text-white/70 hover:text-white font-medium'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span className="ml-2 text-xs text-slate-400 tabular-nums">{tab.count}</span>
+                      {isActive && (
+                        <motion.span
+                          layoutId="search-tab-indicator"
+                          transition={{ type: 'spring', stiffness: 480, damping: 36 }}
+                          className="absolute left-0 right-0 bottom-0 h-[2px] bg-indigo-400 rounded-full"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
+
+            {(() => {
+              const showPeople = searchTab === 'all' || searchTab === 'people';
+              const showTitles = searchTab === 'all' || searchTab === 'titles';
+              const visiblePeople =
+                searchTab === 'all' ? searchResults.people.slice(0, 6) : searchResults.people;
+
+              const peopleSection =
+                showPeople && visiblePeople.length > 0 ? (
+                  <section key="people-section" className="space-y-5">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                        Cast &amp; Crew
+                      </h3>
+                      {searchTab === 'all' && searchResults.people.length > 6 && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchTab('people')}
+                          className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 transition-colors cursor-pointer"
+                        >
+                          View all {searchResults.people.length} people
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                      {visiblePeople.map((person) => (
+                        <PersonSearchCard key={person.id} person={person} onClick={openPerson} />
+                      ))}
+                    </div>
+                  </section>
+                ) : null;
+
+              const titlesSection =
+                showTitles && searchResults.titles.length > 0 ? (
+                  <section key="titles-section" className="space-y-5">
+                    {searchTab === 'all' && (
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                        Movies &amp; Series
+                      </h3>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6 md:gap-8">
+                      {searchResults.titles.map((movie) => (
+                        <MovieCard
+                          key={`${movie.media_type || 'movie'}-${movie.id}`}
+                          movie={movie}
+                          onClick={openMovie}
+                          fullWidth
+                          showMediaType
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ) : null;
+
+              const sections =
+                searchTab === 'all' && searchResults.topResultType === 'person'
+                  ? [peopleSection, titlesSection].filter(Boolean)
+                  : [titlesSection, peopleSection].filter(Boolean);
+
+              if (sections.length === 0) {
+                return (
+                  <div className="text-center py-28 sm:py-40">
+                    <p className="text-white/75 text-lg sm:text-xl font-normal">
+                      {searchTab === 'people'
+                        ? 'No actors or crew found matching your request.'
+                        : searchTab === 'titles'
+                          ? 'No movies or series found matching your request.'
+                          : 'No titles, actors, or crew found matching your request.'}
+                    </p>
+                  </div>
+                );
+              }
+
+              return <div className="space-y-12">{sections}</div>;
+            })()}
           </motion.div>
         ) : (
           <motion.div

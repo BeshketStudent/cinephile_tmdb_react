@@ -77,3 +77,12 @@ export interface PersonMovieCredit extends Movie {
   popularity?: number;
   vote_count?: number;
 }
+
+export interface PersonSearchResult {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  known_for_department: string;
+  popularity: number;
+  known_for: string[];
+}

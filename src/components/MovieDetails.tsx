@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Star, Clock, Calendar, Bookmark, Play, User, Layers } from 'lucide-react';
+import { X, Star, Bookmark, Play, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Movie, MovieDetails as MovieDetailsType, Cast, Crew } from '../types';
 import { movieService, getImageUrl, getMediaBadgeLabel, getMediaDocId } from '../services/movieService';
@@ -215,6 +215,43 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
     }
   };
 
+  const releaseYear = (details?.release_date || movie.release_date)?.split('-')[0];
+  const metadataItems: string[] = [];
+
+  if (releaseYear) {
+    metadataItems.push(releaseYear);
+  }
+
+  if (details) {
+    if (isSeries) {
+      if (details.number_of_seasons && details.number_of_seasons > 0) {
+        metadataItems.push(
+          `${details.number_of_seasons} ${details.number_of_seasons === 1 ? 'Season' : 'Seasons'}`
+        );
+      }
+      if (details.number_of_episodes && details.number_of_episodes > 0) {
+        const epLabel = `${details.number_of_episodes} ${details.number_of_episodes === 1 ? 'Episode' : 'Episodes'}`;
+        metadataItems.push(details.runtime > 0 ? `${epLabel} (~${details.runtime} min)` : epLabel);
+      } else if (details.runtime > 0) {
+        metadataItems.push(`~${details.runtime} min`);
+      }
+    } else if (details.runtime > 0) {
+      metadataItems.push(`${details.runtime} min`);
+    }
+
+    if (details.production_countries && details.production_countries.length > 0) {
+      metadataItems.push(details.production_countries.map((c) => c.name).join(', '));
+    }
+
+    if (details.status) {
+      metadataItems.push(details.status);
+    }
+  }
+
+  const avgRating = details?.vote_average ?? movie.vote_average;
+  const voteCount = details?.vote_count ?? movie.vote_count;
+  const hasTmdbRatings = avgRating > 0 && voteCount !== 0;
+
   return (
     <motion.div
       ref={containerRef}
@@ -376,72 +413,88 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.3 }}
             >
-              <div className="flex flex-wrap items-center gap-2 mb-3 sm:mb-4">
-                <span className="text-indigo-300 font-bold uppercase tracking-[0.18em] text-[11px] bg-indigo-500/15 px-2.5 py-1 rounded border border-indigo-400/30">
-                  {badgeLabel}
-                </span>
+              {/* Category & Genres Kicker */}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mb-3 text-xs font-semibold tracking-wider uppercase">
+                <span className="text-indigo-300">{badgeLabel}</span>
                 {details?.genres && details.genres.slice(0, 3).map((g) => (
-                  <span
-                    key={g.id}
-                    className="text-white/80 font-medium text-[11px] bg-white/8 px-2.5 py-1 rounded border border-white/15"
-                  >
-                    {g.name}
+                  <span key={g.id} className="inline-flex items-center gap-2.5 text-slate-300">
+                    <span aria-hidden="true" className="text-white/30">&bull;</span>
+                    <span>{g.name}</span>
                   </span>
                 ))}
               </div>
-              <h1 className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-bold font-display tracking-tighter mb-4 text-white leading-[1.05]">
+
+              {/* Title */}
+              <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-bold font-display tracking-tight text-white leading-[1.05] [text-wrap:balance]">
                 {movie.title}
               </h1>
-              
-              {details && (
-                <div className="flex flex-col gap-5 sm:gap-6 mb-8 sm:mb-10">
-                  {details.tagline && (
-                    <p className="text-base sm:text-xl italic text-white/75 font-normal">
-                      {details.tagline}
-                    </p>
-                  )}
-                  
-                  {trailer && (
-                    <motion.button 
-                      type="button"
-                      onClick={() => setShowTrailer(true)}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      className="inline-flex items-center gap-3 w-full sm:w-fit justify-center sm:justify-start px-6 sm:px-8 py-3.5 sm:py-4 bg-white/10 hover:bg-white/20 text-white rounded-2xl border border-white/20 backdrop-blur-md transition-all group cursor-pointer"
-                    >
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 bg-indigo-600 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                        <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-current" />
-                      </div>
-                      <span className="font-bold uppercase tracking-[0.16em] sm:tracking-[0.2em] text-xs">Watch Official Trailer</span>
-                    </motion.button>
-                  )}
+
+              {/* Consolidated Scannable Metadata Row */}
+              {metadataItems.length > 0 && (
+                <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm sm:text-[15px] text-slate-300 font-medium leading-relaxed">
+                  {metadataItems.map((item, idx) => (
+                    <span key={`${item}-${idx}`} className="inline-flex items-center gap-2.5">
+                      {idx > 0 && (
+                        <span aria-hidden="true" className="text-slate-500">&bull;</span>
+                      )}
+                      <span className="tabular-nums">{item}</span>
+                    </span>
+                  ))}
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-y-5 gap-x-4 sm:gap-8 mb-10 sm:mb-12 items-start sm:items-center">
-                <div className="flex flex-col gap-1 sm:gap-2">
-                  <span className="text-[11px] uppercase tracking-widest text-white/65 font-bold">TMDB Average</span>
-                  {(() => {
-                    const avg = details?.vote_average ?? movie.vote_average;
-                    const count = details?.vote_count ?? movie.vote_count;
-                    const hasRatings = avg > 0 && count !== 0;
-                    return hasRatings ? (
-                      <div className="flex items-center gap-2">
-                        <Star className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400 fill-indigo-400" />
-                        <span className="text-lg sm:text-xl font-bold text-white">{avg.toFixed(1)}</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-white/70">
-                        <Star className="w-4 h-4 sm:w-5 sm:h-5 text-white/45" />
-                        <span className="text-sm sm:text-base font-medium">No ratings</span>
-                      </div>
-                    );
-                  })()}
+              {/* Tagline */}
+              {details?.tagline && (
+                <p className="mt-3.5 text-base sm:text-lg italic text-slate-300 font-normal max-w-prose">
+                  {details.tagline}
+                </p>
+              )}
+
+              {/* Elevated Primary CTA */}
+              {trailer && (
+                <div className="mt-6">
+                  <motion.button
+                    type="button"
+                    onClick={() => setShowTrailer(true)}
+                    whileHover={{ scale: 1.015 }}
+                    whileTap={{ scale: 0.985 }}
+                    className="inline-flex items-center justify-center gap-2.5 w-full sm:w-fit px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-950 font-semibold text-sm tracking-wide border border-white/25 shadow-lg shadow-black/40 transition-all group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#050505]"
+                  >
+                    <Play className="w-4 h-4 fill-slate-950 text-slate-950 shrink-0 transition-transform group-hover:scale-110" />
+                    <span>Watch Official Trailer</span>
+                  </motion.button>
+                </div>
+              )}
+
+              {/* Dedicated Compact Ratings Strip (Interactive & High-Priority Only) */}
+              <div className="mt-6 inline-flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-4 px-5 py-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    TMDB Average
+                  </span>
+                  {hasTmdbRatings ? (
+                    <div className="flex items-center gap-2">
+                      <Star className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-400 fill-indigo-400" />
+                      <span className="text-lg sm:text-xl font-bold text-white tabular-nums">
+                        {avgRating.toFixed(1)}
+                      </span>
+                      <span className="text-xs text-slate-400 font-medium tabular-nums">/ 10</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-slate-300">
+                      <Star className="w-4 h-4 text-slate-400" />
+                      <span className="text-sm font-medium">No ratings</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/10 sm:pl-8">
-                  <span className="text-[11px] uppercase tracking-widest text-white/65 font-bold">Your Rating</span>
-                  <div className="flex items-center gap-0.5 sm:gap-1.5">
+                <div className="hidden sm:block h-9 w-px bg-white/10" aria-hidden="true" />
+
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    Your Rating
+                  </span>
+                  <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         type="button"
@@ -450,201 +503,126 @@ export default function MovieDetails({ movie, onClose, onSelectMovie, onSelectPe
                         onMouseEnter={() => setHoverRating(star)}
                         onMouseLeave={() => setHoverRating(null)}
                         onClick={() => handleRate(star)}
-                        className="p-0.5 transition-transform active:scale-90 cursor-pointer"
+                        className="p-0.5 rounded transition-transform active:scale-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                       >
-                        <Star 
-                          className={`w-5 h-5 sm:w-6 sm:h-6 transition-colors ${
+                        <Star
+                          className={`w-5 h-5 sm:w-[22px] sm:h-[22px] transition-colors ${
                             star <= (hoverRating || userRating || 0)
-                              ? 'text-rose-400 fill-rose-400 shadow-rose-500/50'
-                              : 'text-white/30 fill-transparent'
-                          } ${star <= (userRating || 0) && !hoverRating ? 'text-indigo-400 fill-indigo-400' : ''}`} 
+                              ? 'text-rose-400 fill-rose-400'
+                              : 'text-slate-500 fill-transparent hover:text-slate-300'
+                          } ${star <= (userRating || 0) && !hoverRating ? 'text-indigo-400 fill-indigo-400' : ''}`}
                         />
                       </button>
                     ))}
                   </div>
                 </div>
-
-                {details && (
-                  <>
-                    {isSeries ? (
-                      <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/10 sm:pl-8">
-                        <span className="text-[11px] uppercase tracking-widest text-white/65 font-bold">Seasons</span>
-                        <div className="flex items-center gap-2 text-white/70 font-medium">
-                          <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
-                          <span className="text-base sm:text-xl text-white">
-                            {details.number_of_seasons
-                              ? `${details.number_of_seasons} ${details.number_of_seasons === 1 ? 'Season' : 'Seasons'}`
-                              : 'TBA'}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/10 sm:pl-8">
-                        <span className="text-[11px] uppercase tracking-widest text-white/65 font-bold">Runtime</span>
-                        <div className="flex items-center gap-2 text-white/70 font-medium">
-                          <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
-                          <span className="text-base sm:text-xl text-white">
-                            {details.runtime > 0 ? `${details.runtime} min` : 'TBA'}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex flex-col gap-1 sm:gap-2 sm:border-l sm:border-white/10 sm:pl-8">
-                      <span className="text-[11px] uppercase tracking-widest text-white/65 font-bold">
-                        {isSeries ? 'First Aired' : 'Release'}
-                      </span>
-                      <div className="flex items-center gap-2 text-white/70 font-medium">
-                        <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
-                        <span className="text-base sm:text-xl text-white">
-                          {details.release_date ? details.release_date.split('-')[0] : 'TBA'}
-                        </span>
-                      </div>
-                    </div>
-                  </>
-                )}
               </div>
 
-              {details && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 py-8 border-y border-white/15 mt-8 mb-12">
-                  <div className="flex flex-col gap-2">
-                    <span className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Country</span>
-                    <span className="text-sm font-medium text-white/90">
-                      {details.production_countries && details.production_countries.length > 0 
-                        ? details.production_countries.map(c => c.name).join(', ') 
-                        : 'Data not available'}
+              {/* Hero Overview: Calm, Self-Contained Synopsis Zone */}
+              <section className="mt-8 sm:mt-9">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-3">
+                  Synopsis
+                </h2>
+                <p className="text-base sm:text-[17px] leading-relaxed text-slate-200 font-normal max-w-prose">
+                  {movie.overview || 'No synopsis available.'}
+                </p>
+              </section>
+
+              {/* Cast Section — Separated with Generous Breathing Room & Hairline Divider */}
+              {cast.length > 0 && (
+                <section className="mt-10 sm:mt-12 pt-8 sm:pt-10 border-t border-white/10">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      Starring
+                    </h2>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      Select a person to view filmography
                     </span>
                   </div>
-                  {isSeries ? (
-                    <>
-                      <div className="flex flex-col gap-2">
-                        <span className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Episodes</span>
-                        <span className="text-sm font-medium text-white/90">
-                          {details.number_of_episodes
-                            ? `${details.number_of_episodes} ${details.number_of_episodes === 1 ? 'Episode' : 'Episodes'}${details.runtime > 0 ? ` • ~${details.runtime} min` : ''}`
-                            : 'Data not available'}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <span className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Status</span>
-                        <span className="text-sm font-medium text-white/90">
-                          {details.status || 'Data not available'}
-                        </span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex flex-col gap-2">
-                        <span className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Budget</span>
-                        <span className="text-sm font-medium text-white/90">
-                          {details.budget ? `$${details.budget.toLocaleString()}` : 'Data not available'}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <span className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Box Office</span>
-                        <span className="text-sm font-medium text-white/90">
-                          {details.revenue ? `$${details.revenue.toLocaleString()}` : 'Data not available'}
-                        </span>
-                      </div>
-                    </>
-                  )}
-                </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
+                    {cast.map((actor) => (
+                      <button
+                        key={actor.id}
+                        type="button"
+                        onClick={() =>
+                          onSelectPerson({
+                            id: actor.id,
+                            name: actor.name,
+                            profile_path: actor.profile_path,
+                          })
+                        }
+                        className="flex flex-col gap-3 group text-left cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                      >
+                        <div className="aspect-square w-full rounded-2xl overflow-hidden glass-card transition-all duration-300 group-hover:scale-105 group-hover:border-indigo-400/60">
+                          {actor.profile_path ? (
+                            <img
+                              src={getImageUrl(actor.profile_path, 'w185')}
+                              alt={actor.name}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-slate-400">
+                              <User className="w-8 h-8 stroke-1" />
+                            </div>
+                          )}
+                        </div>
+                        <div className="w-full">
+                          <p className="text-sm font-semibold text-white group-hover:text-indigo-300 transition-colors truncate">
+                            {actor.name}
+                          </p>
+                          <p className="text-xs text-slate-300 truncate italic mt-0.5">
+                            {actor.character}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </section>
               )}
 
-              <div className="space-y-12">
-                <section>
-                  <h3 className="text-xs uppercase tracking-[0.25em] text-white/65 mb-4 font-bold">Synopsis</h3>
-                  <p className="text-base sm:text-lg leading-relaxed text-white/85 font-medium max-w-3xl">
-                    {movie.overview || 'No synopsis available.'}
-                  </p>
+              {keyCrew.length > 0 && (
+                <section className="mt-10 sm:mt-12 pt-8 border-t border-white/10">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-5">
+                    Key Crew
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+                    {keyCrew.map((member) => (
+                      <button
+                        key={member.id}
+                        type="button"
+                        onClick={() =>
+                          onSelectPerson({
+                            id: member.id,
+                            name: member.name,
+                            profile_path: member.profile_path,
+                          })
+                        }
+                        className="flex items-center gap-3 p-3 rounded-2xl glass-card hover:bg-white/10 hover:border-indigo-400/50 transition-all text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                      >
+                        <div className="w-11 h-11 rounded-xl overflow-hidden bg-white/5 border border-white/15 shrink-0 flex items-center justify-center">
+                          {member.profile_path ? (
+                            <img
+                              src={getImageUrl(member.profile_path, 'w185')}
+                              alt={member.name}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <User className="w-5 h-5 text-slate-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white group-hover:text-indigo-300 transition-colors truncate">
+                            {member.name}
+                          </p>
+                          <p className="text-xs text-slate-300 truncate mt-0.5">{member.job}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </section>
-
-                {cast.length > 0 && (
-                  <section>
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-6">
-                      <h3 className="text-xs uppercase tracking-[0.25em] text-white/65 font-bold">Starring</h3>
-                      <span className="text-[11px] uppercase tracking-widest text-white/60">Select a person to view filmography</span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-                      {cast.map((actor) => (
-                        <button
-                          key={actor.id}
-                          type="button"
-                          onClick={() =>
-                            onSelectPerson({
-                              id: actor.id,
-                              name: actor.name,
-                              profile_path: actor.profile_path,
-                            })
-                          }
-                          className="flex flex-col gap-3 group text-left cursor-pointer focus:outline-none"
-                        >
-                          <div className="aspect-square w-full rounded-2xl overflow-hidden glass-card transition-all duration-300 group-hover:scale-105 group-hover:border-indigo-400/60">
-                            {actor.profile_path ? (
-                              <img
-                                src={getImageUrl(actor.profile_path, 'w185')}
-                                alt={actor.name}
-                                className="w-full h-full object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-white/40">
-                                <User className="w-8 h-8 stroke-1" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="w-full">
-                            <p className="text-sm font-bold text-white/95 group-hover:text-indigo-300 transition-colors truncate">
-                              {actor.name}
-                            </p>
-                            <p className="text-xs text-white/70 truncate italic">{actor.character}</p>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {keyCrew.length > 0 && (
-                  <section>
-                    <h3 className="text-xs uppercase tracking-[0.25em] text-white/65 mb-5 font-bold">Key Crew</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-                      {keyCrew.map((member) => (
-                        <button
-                          key={member.id}
-                          type="button"
-                          onClick={() =>
-                            onSelectPerson({
-                              id: member.id,
-                              name: member.name,
-                              profile_path: member.profile_path,
-                            })
-                          }
-                          className="flex items-center gap-3 p-3 rounded-2xl glass-card hover:bg-white/10 hover:border-indigo-400/50 transition-all text-left group cursor-pointer focus:outline-none"
-                        >
-                          <div className="w-11 h-11 rounded-xl overflow-hidden bg-white/5 border border-white/15 shrink-0 flex items-center justify-center">
-                            {member.profile_path ? (
-                              <img
-                                src={getImageUrl(member.profile_path, 'w185')}
-                                alt={member.name}
-                                className="w-full h-full object-cover"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : (
-                              <User className="w-5 h-5 text-white/45" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-white/95 group-hover:text-indigo-300 transition-colors truncate">
-                              {member.name}
-                            </p>
-                            <p className="text-xs text-white/70 truncate">{member.job}</p>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
+              )}
             </motion.div>
           </div>
         </div>

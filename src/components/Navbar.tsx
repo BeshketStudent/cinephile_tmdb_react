@@ -48,9 +48,9 @@ export default function Navbar({
           <input
             type="text"
             value={searchQuery}
-            placeholder="Search movies & series..."
+            placeholder="Search..."
             onChange={(e) => onSearch(e.target.value)}
-            aria-label="Search movies and series"
+            aria-label="Search titles, cast and crew"
             className="w-full pl-9 sm:pl-10 pr-8 sm:pr-9 py-2 sm:py-2.5 text-sm text-white bg-white/[0.07] border border-white/15 rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-400/50 focus:border-indigo-400/60 backdrop-blur-md transition-all placeholder:text-white/55"
           />
           <Search className="pointer-events-none absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/65" />
